@@ -16,7 +16,7 @@
  * Mengambil data riil dari ACareContext via useACare().
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -37,9 +37,37 @@ export default function AdminTechnicianDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { technicianId } = useLocalSearchParams<{ technicianId?: string }>();
-  const { technicians, orders, assignTechnician } = useACare();
+  const {
+    technicians,
+    orders,
+    assignTechnician,
+    syncError,
+    clearSyncError,
+  } = useACare();
 
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [isErrorFeedback, setIsErrorFeedback] = useState(false);
+  // Guard sinkron + state loading untuk mencegah mutasi berulang.
+  const mutationLockRef = useRef(false);
+  const [isMutating, setIsMutating] = useState(false);
+  // Satu timer feedback per layar; timer lama dibatalkan sebelum menjadwalkan baru.
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function scheduleClearFeedback() {
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => {
+      feedbackTimerRef.current = null;
+      setFeedbackMessage(null);
+      setIsErrorFeedback(false);
+    }, 4000);
+  }
+
+  // Bersihkan timer saat unmount agar tidak ada setState setelah komponen hilang.
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
 
   // Cari data teknisi dari context
   const technician = useMemo(() => {
@@ -81,16 +109,37 @@ export default function AdminTechnicianDetailScreen() {
     });
   }
 
-  function handleAssignOrder(orderId: string) {
+  async function handleAssignOrder(orderId: string) {
     if (!technician) return;
-    assignTechnician(orderId, technician.id);
-    setFeedbackMessage(
-      `Pesanan ${orderId} berhasil ditugaskan kepada ${technician.name}.`
-    );
+    if (mutationLockRef.current) return;
 
-    setTimeout(() => {
-      setFeedbackMessage(null);
-    }, 4000);
+    mutationLockRef.current = true;
+    setIsMutating(true);
+    try {
+      const result = await assignTechnician(orderId, technician.id);
+
+      if (!result.ok) {
+        setIsErrorFeedback(true);
+        setFeedbackMessage(result.error.message);
+      } else {
+        setIsErrorFeedback(false);
+        setFeedbackMessage(
+          `Pesanan ${orderId} berhasil ditugaskan kepada ${technician.name}.`
+        );
+      }
+      scheduleClearFeedback();
+    } catch (error) {
+      setIsErrorFeedback(true);
+      setFeedbackMessage(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Terjadi kesalahan tak terduga.'
+      );
+      scheduleClearFeedback();
+    } finally {
+      mutationLockRef.current = false;
+      setIsMutating(false);
+    }
   }
 
   // Jika teknisi tidak ditemukan
@@ -161,9 +210,35 @@ export default function AdminTechnicianDetailScreen() {
 
         {/* ── Feedback Banner ───────────────────────────────────────────────── */}
         {feedbackMessage && (
-          <View style={styles.feedbackBanner}>
-            <Text style={styles.feedbackIcon}>✓</Text>
-            <Text style={styles.feedbackText}>{feedbackMessage}</Text>
+          <View
+            style={[
+              styles.feedbackBanner,
+              isErrorFeedback ? styles.feedbackBannerError : null,
+            ]}>
+            <Text style={styles.feedbackIcon}>{isErrorFeedback ? '✕' : '✓'}</Text>
+            <Text
+              style={[
+                styles.feedbackText,
+                isErrorFeedback ? styles.feedbackTextError : null,
+              ]}>
+              {feedbackMessage}
+            </Text>
+          </View>
+        )}
+
+        {/* ── Peringatan Sinkronisasi (non-blokir, dapat ditutup) ───────────── */}
+        {syncError && (
+          <View style={[styles.feedbackBanner, styles.syncBanner]}>
+            <Text style={[styles.feedbackIcon, styles.syncBannerText]}>!</Text>
+            <Text style={[styles.feedbackText, styles.syncBannerText]}>
+              {syncError.message}
+            </Text>
+            <TouchableOpacity
+              onPress={clearSyncError}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup peringatan sinkronisasi">
+              <Text style={styles.syncBannerClose}>Tutup</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -268,8 +343,9 @@ export default function AdminTechnicianDetailScreen() {
                   </View>
 
                   <TouchableOpacity
-                    style={styles.assignBtn}
+                    style={[styles.assignBtn, isMutating && styles.mutationDisabled]}
                     activeOpacity={0.8}
+                    disabled={isMutating}
                     onPress={() => handleAssignOrder(unOrder.id)}
                     accessibilityRole="button"
                     accessibilityLabel={`Tugaskan pesanan ${unOrder.id} kepada ${technician.name}`}>
@@ -423,6 +499,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
   },
+  feedbackBannerError: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FECACA',
+  },
   feedbackIcon: {
     fontSize: 16,
     fontWeight: '800',
@@ -433,6 +513,26 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#047857',
     flex: 1,
+  },
+  feedbackTextError: {
+    color: '#B91C1C',
+  },
+  // Peringatan sinkronisasi (non-blokir, berbeda dari error mutasi).
+  syncBanner: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
+  syncBannerText: {
+    color: '#B45309',
+  },
+  syncBannerClose: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  // Menonaktifkan kontrol saat mutasi sedang berjalan.
+  mutationDisabled: {
+    opacity: 0.5,
   },
 
   // ── Profile Card ────────────────────────────────────────────────────────────

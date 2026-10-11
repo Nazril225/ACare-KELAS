@@ -1,23 +1,36 @@
 /**
  * ACareContext — State management lokal reaktif untuk aplikasi ACare.
  *
- * Mengelola:
- *  - Peran pengguna aktif (customer / admin)
- *  - Profil pelanggan yang sedang login (untuk demo: bisa berganti)
- *  - Daftar pesanan (read + create + update status + assign teknisi + cancel)
- *  - Data master layanan, teknisi, dan pelanggan
- *  - Statistik ringkasan untuk dashboard admin
+ * Fase 2: operasi tulis (create / update status / assign teknisi / cancel)
+ * dijalankan melalui `acareService` (mock in-process), lalu `orders` dan
+ * `technicians` disinkronkan kembali lewat refetch pasca-mutasi.
  *
- * Tidak menggunakan backend, Firebase, API, atau dependency eksternal.
- * Seluruh state disimpan di memori menggunakan React useState + useMemo.
+ * Menjaga:
+ *  - Peran & profil pengguna aktif (customer / admin / technician)
+ *  - Daftar pesanan & teknisi (hasil sinkron dengan mock service)
+ *  - Aturan status order, pembayaran, catatan, dan status teknisi — aturan ini
+ *    ditangani di lapisan service agar tetap konsisten.
+ *
+ * Ketahanan:
+ *  - State di-seed dari konstanta awal sehingga layar tidak kosong sebelum
+ *    refetch pertama selesai.
+ *  - Respons async yang sudah kedaluwarsa (mutasi/refetch lebih baru sudah
+ *    dimulai) diabaikan.
+ *  - Mutasi sukses tetap sukses meski refetch setelahnya gagal.
+ *  - Refetch yang gagal tidak menimpa/menghilangkan data terbaru.
+ *  - Error mutasi tidak ditelan diam-diam; dilaporkan lewat `lastError`.
+ *  - Kegagalan refetch dilaporkan terpisah lewat `syncError` (tidak menimpa
+ *    `lastError` dan tidak membalikkan mutasi yang sudah sukses).
  */
 
-import React, {
+import {
   createContext,
   ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -27,6 +40,8 @@ import {
   SERVICES_DATA,
   TECHNICIANS_DATA,
 } from '@/constants/acare-data';
+import { acareService } from '@/services/acare-service';
+import { ApiErrorCode, ApiResult, apiFailure } from '@/services/api-types';
 import {
   BookingFormData,
   CustomerUser,
@@ -34,9 +49,9 @@ import {
   OrderStatus,
   ServiceItem,
   Technician,
-  TechnicianStatus,
   UserRole,
 } from '@/types/acare';
+import { reconcileOrders, upsertOrder } from './acare-sync';
 
 // ─── Tipe Konteks ─────────────────────────────────────────────────────────────
 
@@ -60,6 +75,19 @@ interface ACareStats {
   revenue: number;
 }
 
+/**
+ * Error operasi yang dapat ditampilkan UI tanpa mengubah call-site.
+ * `source` membedakan kegagalan mutasi dari kegagalan refetch pasca-mutasi.
+ */
+export interface ACareError {
+  /** `mutation` = operasi tulis gagal; `sync` = refetch pasca-mutasi gagal. */
+  source: 'mutation' | 'sync';
+  /** Kode kesalahan dari lapisan service (kosong untuk error tak terduga). */
+  code?: ApiErrorCode;
+  /** Pesan yang dapat ditampilkan ke pengguna. */
+  message: string;
+}
+
 interface ACareContextType {
   // ── Peran & Profil ──────────────────────────────────────────────────────────
   /**
@@ -68,7 +96,7 @@ interface ACareContextType {
    */
   role: UserRole | null;
   /**
-   * Ubah peran aktif (customer ↔ admin).
+   * Ubah peran aktif (customer ↔ admin ↔ technician).
    * Kirim `null` untuk kembali ke layar pemilihan peran.
    */
   setRole: (role: UserRole | null) => void;
@@ -88,7 +116,7 @@ interface ACareContextType {
   // ── Data Master (read-only dari luar context) ───────────────────────────────
   /** Daftar lengkap layanan AC yang tersedia. */
   services: ServiceItem[];
-  /** Daftar teknisi ACare. */
+  /** Daftar teknisi ACare (hasil sinkron dengan service). */
   technicians: Technician[];
   /** Daftar semua pelanggan terdaftar. */
   customers: CustomerUser[];
@@ -109,38 +137,68 @@ interface ACareContextType {
 
   // ── Aksi Pesanan ─────────────────────────────────────────────────────────────
   /**
-   * Buat pesanan baru dari data form pemesanan.
-   * Otomatis menetapkan status "Menunggu Konfirmasi" dan menghasilkan ID baru.
-   * @returns Objek Order yang baru dibuat.
+   * Buat pesanan baru lewat service.
+   * Menetapkan status "Menunggu Konfirmasi"; harga = harga satuan × jumlah unit.
+   * @returns Promise objek Order yang baru dibuat.
+   * @throws Error jika service mengembalikan kegagalan.
    */
-  createOrder: (data: BookingFormData) => Order;
+  createOrder: (data: BookingFormData) => Promise<Order>;
   /**
    * Perbarui status pesanan (oleh admin/teknisi).
    * Jika status baru adalah "Selesai", paymentStatus otomatis berubah ke "Lunas".
+   * Kompatibel dengan call-site lama (fire-and-forget); kegagalan dilaporkan
+   * melalui `lastError`, bukan ditelan diam-diam.
    * @param orderId  ID pesanan yang diperbarui.
    * @param status   Status baru.
    * @param notes    Catatan opsional dari teknisi.
    */
-  updateOrderStatus: (orderId: string, status: OrderStatus, notes?: string) => void;
+  updateOrderStatus: (
+    orderId: string,
+    status: OrderStatus,
+    notes?: string
+  ) => Promise<ApiResult<Order>>;
   /**
    * Tugaskan teknisi ke pesanan.
    * Jika pesanan masih "Menunggu Konfirmasi", otomatis berubah ke "Dikonfirmasi".
    * Status teknisi yang ditugaskan berubah menjadi "Bertugas".
+   * Mengembalikan hasil mutasi; call-site lama yang mengabaikan nilai kembali
+   * tetap kompatibel.
    * @param orderId      ID pesanan.
    * @param technicianId ID teknisi yang ditugaskan.
    */
-  assignTechnician: (orderId: string, technicianId: string) => void;
+  assignTechnician: (
+    orderId: string,
+    technicianId: string
+  ) => Promise<ApiResult<Order>>;
   /**
    * Batalkan pesanan (oleh pelanggan atau admin).
+   * Mengembalikan hasil mutasi; call-site lama yang mengabaikan nilai kembali
+   * tetap kompatibel.
    * @param orderId  ID pesanan yang dibatalkan.
    * @param reason   Alasan pembatalan (opsional, disimpan di technicianNotes).
    */
-  cancelOrder: (orderId: string, reason?: string) => void;
+  cancelOrder: (orderId: string, reason?: string) => Promise<ApiResult<Order>>;
   /**
    * Cari satu pesanan berdasarkan ID-nya.
    * @returns Objek Order jika ditemukan, undefined jika tidak.
    */
   getOrderById: (orderId: string) => Order | undefined;
+
+  // ── Pelaporan Error ─────────────────────────────────────────────────────────
+  /**
+   * Error terakhir dari **mutasi** (operasi tulis); `null` jika tidak ada.
+   * Dipisah dari `syncError` agar kegagalan refetch tidak tertukar.
+   */
+  lastError: ACareError | null;
+  /** Bersihkan `lastError` (mis. setelah pesan ditampilkan/ditutup). */
+  clearLastError: () => void;
+  /**
+   * Error terakhir dari **sinkronisasi/refetch**; `null` jika tidak ada.
+   * Ditampilkan sebagai peringatan non-blokir dan dapat ditutup manual.
+   */
+  syncError: ACareError | null;
+  /** Bersihkan `syncError` (mis. setelah banner peringatan ditutup). */
+  clearSyncError: () => void;
 
   // ── Statistik Admin ──────────────────────────────────────────────────────────
   /** Statistik ringkasan untuk dashboard admin. */
@@ -151,155 +209,12 @@ interface ACareContextType {
 
 const ACareContext = createContext<ACareContextType | undefined>(undefined);
 
-// ─── Helper: Buat ID Pesanan ──────────────────────────────────────────────────
+// ─── Helper: Normalisasi Pesan Error ─────────────────────────────────────────
 
-function generateOrderId(existingCount: number): string {
-  const year = new Date().getFullYear();
-  const num = String(existingCount + 1).padStart(3, '0');
-  return `AC-${year}-${num}`;
-}
-
-// ─── Helper: Timestamp Sekarang ───────────────────────────────────────────────
-
-function nowTimestamp(): string {
-  // Format: "YYYY-MM-DD HH:mm"
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  const hh = String(now.getHours()).padStart(2, '0');
-  const min = String(now.getMinutes()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
-}
-
-// ─── Reducer untuk sinkronisasi orders & technicians ────────────────────────
-
-interface CreateOrderAction {
-  type: 'CREATE_ORDER';
-  order: Order;
-}
-
-interface AssignTechnicianAction {
-  type: 'ASSIGN_TECHNICIAN';
-  orderId: string;
-  technicianId: string;
-  technicianName: string;
-}
-
-interface UpdateStatusAction {
-  type: 'UPDATE_STATUS';
-  orderId: string;
-  status: OrderStatus;
-  notes?: string;
-}
-
-interface CancelOrderAction {
-  type: 'CANCEL_ORDER';
-  orderId: string;
-  reason?: string;
-}
-
-type ACareAction =
-  | CreateOrderAction
-  | AssignTechnicianAction
-  | UpdateStatusAction
-  | CancelOrderAction;
-
-interface ACareState {
-  orders: Order[];
-  technicians: Technician[];
-}
-
-function aCareReducer(state: ACareState, action: ACareAction): ACareState {
-  switch (action.type) {
-    case 'CREATE_ORDER': {
-      return {
-        ...state,
-        orders: [action.order, ...state.orders],
-      };
-    }
-    case 'ASSIGN_TECHNICIAN': {
-      const { orderId, technicianId, technicianName } = action;
-      const nextOrders = state.orders.map((order) => {
-        if (order.id !== orderId) return order;
-        return {
-          ...order,
-          technicianId,
-          technicianName,
-          status: order.status === 'Menunggu Konfirmasi' ? 'Dikonfirmasi' : order.status,
-        };
-      });
-      const nextTechnicians = state.technicians.map((t) =>
-        t.id === technicianId ? { ...t, status: 'Bertugas' as TechnicianStatus } : t
-      );
-      return { orders: nextOrders, technicians: nextTechnicians };
-    }
-    case 'UPDATE_STATUS': {
-      const { orderId, status, notes } = action;
-      const target = state.orders.find((o) => o.id === orderId);
-      if (!target) return state;
-
-      const updatedOrder: Order = {
-        ...target,
-        status,
-        paymentStatus: status === 'Selesai' ? 'Lunas' : target.paymentStatus,
-        technicianNotes: notes !== undefined ? notes : target.technicianNotes,
-      };
-
-      const nextOrders = state.orders.map((o) => (o.id === orderId ? updatedOrder : o));
-      const techId = target.technicianId;
-
-      let nextTechnicians = state.technicians;
-      if ((status === 'Selesai' || status === 'Dibatalkan') && techId) {
-        nextTechnicians = state.technicians.map((t) => {
-          if (t.id !== techId) return t;
-          if (t.status === 'Libur') return t;
-          const stillHasActive = nextOrders.some(
-            (o) =>
-              o.technicianId === techId &&
-              o.status !== 'Selesai' &&
-              o.status !== 'Dibatalkan'
-          );
-          return stillHasActive ? t : { ...t, status: 'Tersedia' as TechnicianStatus };
-        });
-      }
-
-      return { orders: nextOrders, technicians: nextTechnicians };
-    }
-    case 'CANCEL_ORDER': {
-      const { orderId, reason } = action;
-      const target = state.orders.find((o) => o.id === orderId);
-      if (!target) return state;
-
-      const updatedOrder: Order = {
-        ...target,
-        status: 'Dibatalkan' as OrderStatus,
-        technicianNotes: reason ? `Dibatalkan: ${reason}` : 'Dibatalkan atas permintaan.',
-      };
-
-      const nextOrders = state.orders.map((o) => (o.id === orderId ? updatedOrder : o));
-      const techId = target.technicianId;
-
-      let nextTechnicians = state.technicians;
-      if (techId) {
-        nextTechnicians = state.technicians.map((t) => {
-          if (t.id !== techId) return t;
-          if (t.status === 'Libur') return t;
-          const stillHasActive = nextOrders.some(
-            (o) =>
-              o.technicianId === techId &&
-              o.status !== 'Selesai' &&
-              o.status !== 'Dibatalkan'
-          );
-          return stillHasActive ? t : { ...t, status: 'Tersedia' as TechnicianStatus };
-        });
-      }
-
-      return { orders: nextOrders, technicians: nextTechnicians };
-    }
-    default:
-      return state;
-  }
+function toErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === 'string' && error) return error;
+  return 'Terjadi kesalahan tak terduga.';
 }
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
@@ -322,15 +237,184 @@ export function ACareProvider({ children }: ACareProviderProps) {
     null
   );
 
-  // Daftar pesanan & teknisi (dikelola bersama untuk menjaga konsistensi)
-  const [{ orders, technicians }, dispatch] = React.useReducer(aCareReducer, {
-    orders: INITIAL_ORDERS,
-    technicians: TECHNICIANS_DATA,
-  });
+  // Pesanan & teknisi: seed awal langsung tampil, lalu direkonsiliasi service.
+  const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
+  const [technicians, setTechnicians] = useState<Technician[]>(TECHNICIANS_DATA);
 
-  // Data master statis
-  const services: ServiceItem[] = SERVICES_DATA;
-  const customers: CustomerUser[] = INITIAL_CUSTOMERS;
+  // Pelaporan error non-silent untuk UI (tanpa mengubah call-site).
+  const [lastError, setLastError] = useState<ACareError | null>(null);
+  const clearLastError = useCallback(() => setLastError(null), []);
+  // Kanal terpisah: kegagalan refetch tidak boleh menimpa/menutupi error mutasi.
+  const [syncError, setSyncError] = useState<ACareError | null>(null);
+  const clearSyncError = useCallback(() => setSyncError(null), []);
+
+  // Guard respons async: nomor urut sinkronisasi + status mount.
+  const syncSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // ── Refetch: sinkronkan orders & technicians dari service ─────────────────
+  const refreshFromService = useCallback(async () => {
+    const seq = syncSeqRef.current + 1;
+    syncSeqRef.current = seq;
+
+    let ordersResult: ApiResult<Order[]>;
+    let techniciansResult: ApiResult<Technician[]>;
+    try {
+      [ordersResult, techniciansResult] = await Promise.all([
+        acareService.getOrders(),
+        acareService.getTechnicians(),
+      ]);
+    } catch (error) {
+      // Jangan biarkan rejection menjadi unhandled promise.
+      if (mountedRef.current && seq === syncSeqRef.current) {
+        setSyncError({ source: 'sync', message: toErrorMessage(error) });
+      }
+      return;
+    }
+
+    // Abaikan respons basi: mutasi/refetch yang lebih baru sudah dimulai.
+    if (!mountedRef.current || seq !== syncSeqRef.current) return;
+
+    let pendingSyncError: ACareError | null = null;
+
+    if (ordersResult.ok) {
+      setOrders(reconcileOrders(ordersResult.data));
+    } else {
+      // Refetch gagal: pertahankan data terbaru, jangan menimpa/menghapusnya.
+      pendingSyncError = {
+        source: 'sync',
+        code: ordersResult.error.code,
+        message: ordersResult.error.message,
+      };
+    }
+
+    if (techniciansResult.ok) {
+      setTechnicians(techniciansResult.data);
+    } else if (!pendingSyncError) {
+      pendingSyncError = {
+        source: 'sync',
+        code: techniciansResult.error.code,
+        message: techniciansResult.error.message,
+      };
+    }
+
+    // Sinkronisasi berikutnya yang sukses (null) membersihkan peringatan lama.
+    setSyncError(pendingSyncError);
+  }, []);
+
+  // Sinkronisasi awal: seed sudah tampil, refetch menyelaraskan dengan server.
+  useEffect(() => {
+    void refreshFromService();
+  }, [refreshFromService]);
+
+  // ── Aksi: Buat Pesanan Baru (Promise) ─────────────────────────────────────
+  const createOrder = useCallback(
+    async (data: BookingFormData): Promise<Order> => {
+      let result: ApiResult<Order>;
+      try {
+        result = await acareService.createOrder({
+          ...data,
+          customerId: currentUser.id,
+        });
+      } catch (error) {
+        // Error ditangani lokal oleh pemanggil (booking); tidak ditulis ke kanal
+        // global agar tidak bocor ke layar lain saat meninggalkan booking.
+        throw new Error(toErrorMessage(error));
+      }
+
+      if (!result.ok) {
+        throw new Error(result.error.message);
+      }
+
+      // Terapkan hasil sukses secara langsung agar data terbaru tidak hilang.
+      if (mountedRef.current) {
+        setOrders((prev) => upsertOrder(prev, result.data));
+      }
+
+      // Refetch bersifat best-effort: kegagalannya tidak menggagalkan mutasi.
+      void refreshFromService();
+      return result.data;
+    },
+    [currentUser.id, refreshFromService]
+  );
+
+  // ── Helper: Jalankan Mutasi & Kembalikan Hasilnya ─────────────────────────
+  const runOrderMutation = useCallback(
+    async (operation: () => Promise<ApiResult<Order>>): Promise<ApiResult<Order>> => {
+      let result: ApiResult<Order>;
+      try {
+        result = await operation();
+      } catch (error) {
+        const message = toErrorMessage(error);
+        if (mountedRef.current) {
+          setLastError({ source: 'mutation', message });
+        }
+        return apiFailure('SERVER_ERROR', message, 500);
+      }
+
+      if (!result.ok) {
+        // Jangan telan error: laporkan agar UI dapat menampilkannya.
+        if (mountedRef.current) {
+          setLastError({
+            source: 'mutation',
+            code: result.error.code,
+            message: result.error.message,
+          });
+        }
+        return result;
+      }
+
+      if (mountedRef.current) {
+        setOrders((prev) => upsertOrder(prev, result.data));
+        setLastError(null);
+      }
+
+      // Mutasi sukses tetap sukses; refetch hanya menyelaraskan sisa data.
+      void refreshFromService();
+      return result;
+    },
+    [refreshFromService]
+  );
+
+  // ── Aksi: Perbarui Status Pesanan ─────────────────────────────────────────
+  const updateOrderStatus = useCallback(
+    (orderId: string, status: OrderStatus, notes?: string) =>
+      runOrderMutation(() =>
+        acareService.updateOrderStatus(orderId, status, notes)
+      ),
+    [runOrderMutation]
+  );
+
+  // ── Aksi: Tugaskan Teknisi ────────────────────────────────────────────────
+  const assignTechnician = useCallback(
+    (orderId: string, technicianId: string) =>
+      runOrderMutation(() =>
+        acareService.assignTechnician(orderId, technicianId)
+      ),
+    [runOrderMutation]
+  );
+
+  // ── Aksi: Batalkan Pesanan ────────────────────────────────────────────────
+  const cancelOrder = useCallback(
+    (orderId: string, reason?: string) =>
+      runOrderMutation(() => acareService.cancelOrder(orderId, reason)),
+    [runOrderMutation]
+  );
+
+  // ── Query: Cari Pesanan by ID ─────────────────────────────────────────────
+  const getOrderById = useCallback(
+    (orderId: string): Order | undefined => {
+      return orders.find((o) => o.id === orderId);
+    },
+    [orders]
+  );
 
   // ── Derived: Pesanan aktif & riwayat untuk currentUser ───────────────────
 
@@ -374,86 +458,9 @@ export function ACareProvider({ children }: ACareProviderProps) {
     return { total, pending, confirmed, inProgress, completed, cancelled, revenue };
   }, [orders]);
 
-  // ── Aksi: Buat Pesanan Baru ────────────────────────────────────────────────
-
-  const createOrder = useCallback(
-    (data: BookingFormData): Order => {
-      const newOrder: Order = {
-        id: generateOrderId(orders.length),
-        customerId: currentUser.id,
-        customerName: data.customerName || currentUser.name,
-        customerPhone: data.customerPhone || currentUser.phone,
-        serviceType: data.serviceType,
-        price: data.price * data.acUnitsCount,
-        date: data.date,
-        time: data.time,
-        address: data.address || currentUser.address,
-        addressNote: data.addressNote,
-        complaints: data.complaints,
-        status: 'Menunggu Konfirmasi',
-        paymentMethod: data.paymentMethod,
-        paymentStatus: 'Belum Bayar',
-        createdAt: nowTimestamp(),
-        acUnitsCount: data.acUnitsCount,
-      };
-
-      dispatch({ type: 'CREATE_ORDER', order: newOrder });
-      return newOrder;
-    },
-    [orders.length, currentUser]
-  );
-
-  // ── Aksi: Perbarui Status Pesanan ─────────────────────────────────────────
-
-  const updateOrderStatus = useCallback(
-    (orderId: string, status: OrderStatus, notes?: string) => {
-      dispatch({
-        type: 'UPDATE_STATUS',
-        orderId,
-        status,
-        notes,
-      });
-    },
-    []
-  );
-
-  // ── Aksi: Tugaskan Teknisi ────────────────────────────────────────────────
-
-  const assignTechnician = useCallback(
-    (orderId: string, technicianId: string) => {
-      const tech = technicians.find((t) => t.id === technicianId);
-      if (!tech) return;
-      dispatch({
-        type: 'ASSIGN_TECHNICIAN',
-        orderId,
-        technicianId: tech.id,
-        technicianName: tech.name,
-      });
-    },
-    [technicians]
-  );
-
-  // ── Aksi: Batalkan Pesanan ────────────────────────────────────────────────
-
-  const cancelOrder = useCallback(
-    (orderId: string, reason?: string) => {
-      dispatch({
-        type: 'CANCEL_ORDER',
-        orderId,
-        reason,
-      });
-    },
-    []
-  );
-
-  // ── Query: Cari Pesanan by ID ─────────────────────────────────────────────
-
-  const getOrderById = useCallback(
-    (orderId: string): Order | undefined => {
-      return orders.find((o) => o.id === orderId);
-    },
-    [orders]
-  );
+  // Data master statis (tidak termasuk cakupan operasi Fase 2)
+  const services: ServiceItem[] = SERVICES_DATA;
+  const customers: CustomerUser[] = INITIAL_CUSTOMERS;
 
   // ── Nilai Konteks ─────────────────────────────────────────────────────────
 
@@ -476,13 +483,19 @@ export function ACareProvider({ children }: ACareProviderProps) {
       assignTechnician,
       cancelOrder,
       getOrderById,
+      lastError,
+      clearLastError,
+      syncError,
+      clearSyncError,
       stats,
     }),
     [
       role,
       currentUser,
       currentTechnician,
+      services,
       technicians,
+      customers,
       orders,
       activeCustomerOrders,
       historyCustomerOrders,
@@ -491,6 +504,10 @@ export function ACareProvider({ children }: ACareProviderProps) {
       assignTechnician,
       cancelOrder,
       getOrderById,
+      lastError,
+      clearLastError,
+      syncError,
+      clearSyncError,
       stats,
     ]
   );

@@ -15,7 +15,7 @@
  * Mengambil data dari ACareContext via useACare().orders dan technicians.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -75,10 +75,40 @@ export default function AdminOrderDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
-  const { orders, technicians, customers, updateOrderStatus, assignTechnician } = useACare();
+  const {
+    orders,
+    technicians,
+    customers,
+    updateOrderStatus,
+    assignTechnician,
+    syncError,
+    clearSyncError,
+  } = useACare();
 
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [isErrorFeedback, setIsErrorFeedback] = useState(false);
   const [showReassign, setShowReassign] = useState<boolean>(false);
+  // Guard sinkron + state loading untuk mencegah mutasi berulang.
+  const mutationLockRef = useRef(false);
+  const [isMutating, setIsMutating] = useState(false);
+  // Satu timer feedback per layar; timer lama dibatalkan sebelum menjadwalkan baru.
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function scheduleClearFeedback() {
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => {
+      feedbackTimerRef.current = null;
+      setFeedbackMessage(null);
+      setIsErrorFeedback(false);
+    }, 4000);
+  }
+
+  // Bersihkan timer saat unmount agar tidak ada setState setelah komponen hilang.
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
 
   // Ambil data order dari context
   const order = useMemo(() => {
@@ -97,38 +127,76 @@ export default function AdminOrderDetailScreen() {
     return technicians.find((t) => t.id === order.technicianId);
   }, [technicians, order?.technicianId]);
 
-  function handleStatusChange(newStatus: OrderStatus) {
+  async function handleStatusChange(newStatus: OrderStatus) {
     if (!order) return;
     if (order.status === newStatus) return;
+    if (mutationLockRef.current) return;
 
-    // Panggil fungsi updateOrderStatus resmi dari ACareContext
-    updateOrderStatus(order.id, newStatus);
+    mutationLockRef.current = true;
+    setIsMutating(true);
+    try {
+      // Panggil fungsi updateOrderStatus resmi dari ACareContext (sekali).
+      const result = await updateOrderStatus(order.id, newStatus);
 
-    setFeedbackMessage(
-      `Status pesanan berhasil diperbarui menjadi "${newStatus}".`
-    );
-
-    // Hilangkan pesan feedback setelah beberapa detik
-    setTimeout(() => {
-      setFeedbackMessage(null);
-    }, 4000);
+      if (!result.ok) {
+        // Tampilkan pesan sukses hanya setelah mutasi benar-benar berhasil.
+        setIsErrorFeedback(true);
+        setFeedbackMessage(result.error.message);
+      } else {
+        setIsErrorFeedback(false);
+        setFeedbackMessage(
+          `Status pesanan berhasil diperbarui menjadi "${newStatus}".`
+        );
+      }
+      scheduleClearFeedback();
+    } catch (error) {
+      setIsErrorFeedback(true);
+      setFeedbackMessage(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Terjadi kesalahan tak terduga.'
+      );
+      scheduleClearFeedback();
+    } finally {
+      mutationLockRef.current = false;
+      setIsMutating(false);
+    }
   }
 
-  function handleAssign(techId: string) {
+  async function handleAssign(techId: string) {
     if (!order) return;
     const selectedTech = technicians.find((t) => t.id === techId);
     if (!selectedTech) return;
+    if (mutationLockRef.current) return;
 
-    assignTechnician(order.id, techId);
-    setShowReassign(false);
+    mutationLockRef.current = true;
+    setIsMutating(true);
+    try {
+      const result = await assignTechnician(order.id, techId);
+      setShowReassign(false);
 
-    setFeedbackMessage(
-      `Teknisi ${selectedTech.name} berhasil ditugaskan ke pesanan ini.`
-    );
-
-    setTimeout(() => {
-      setFeedbackMessage(null);
-    }, 4000);
+      if (!result.ok) {
+        setIsErrorFeedback(true);
+        setFeedbackMessage(result.error.message);
+      } else {
+        setIsErrorFeedback(false);
+        setFeedbackMessage(
+          `Teknisi ${selectedTech.name} berhasil ditugaskan ke pesanan ini.`
+        );
+      }
+      scheduleClearFeedback();
+    } catch (error) {
+      setIsErrorFeedback(true);
+      setFeedbackMessage(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Terjadi kesalahan tak terduga.'
+      );
+      scheduleClearFeedback();
+    } finally {
+      mutationLockRef.current = false;
+      setIsMutating(false);
+    }
   }
 
   // Jika order tidak ditemukan
@@ -200,9 +268,35 @@ export default function AdminOrderDetailScreen() {
 
         {/* ── Feedback Banner ───────────────────────────────────────────────── */}
         {feedbackMessage && (
-          <View style={styles.feedbackBanner}>
-            <Text style={styles.feedbackIcon}>✓</Text>
-            <Text style={styles.feedbackText}>{feedbackMessage}</Text>
+          <View
+            style={[
+              styles.feedbackBanner,
+              isErrorFeedback ? styles.feedbackBannerError : null,
+            ]}>
+            <Text style={styles.feedbackIcon}>{isErrorFeedback ? '✕' : '✓'}</Text>
+            <Text
+              style={[
+                styles.feedbackText,
+                isErrorFeedback ? styles.feedbackTextError : null,
+              ]}>
+              {feedbackMessage}
+            </Text>
+          </View>
+        )}
+
+        {/* ── Peringatan Sinkronisasi (non-blokir, dapat ditutup) ───────────── */}
+        {syncError && (
+          <View style={[styles.feedbackBanner, styles.syncBanner]}>
+            <Text style={[styles.feedbackIcon, styles.syncBannerText]}>!</Text>
+            <Text style={[styles.feedbackText, styles.syncBannerText]}>
+              {syncError.message}
+            </Text>
+            <TouchableOpacity
+              onPress={clearSyncError}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup peringatan sinkronisasi">
+              <Text style={styles.syncBannerClose}>Tutup</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -240,8 +334,10 @@ export default function AdminOrderDetailScreen() {
                   style={[
                     styles.statusOptionChip,
                     isCurrent && styles.statusOptionChipActive,
+                    isMutating && styles.mutationDisabled,
                   ]}
                   activeOpacity={0.8}
+                  disabled={isMutating}
                   onPress={() => handleStatusChange(statusItem)}
                   accessibilityRole="button"
                   accessibilityLabel={`Ubah status menjadi ${statusItem}`}>
@@ -482,8 +578,10 @@ export default function AdminOrderDetailScreen() {
                       style={[
                         styles.techPickerItem,
                         isSelected && styles.techPickerItemSelected,
+                        isMutating && styles.mutationDisabled,
                       ]}
                       activeOpacity={0.75}
+                      disabled={isMutating}
                       onPress={() => handleAssign(tech.id)}
                       accessibilityRole="button"
                       accessibilityLabel={`Tugaskan teknisi ${tech.name}`}>
@@ -640,6 +738,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
   },
+  feedbackBannerError: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FECACA',
+  },
   feedbackIcon: {
     fontSize: 16,
     fontWeight: '800',
@@ -650,6 +752,26 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#047857',
     flex: 1,
+  },
+  feedbackTextError: {
+    color: '#B91C1C',
+  },
+  // Peringatan sinkronisasi (non-blokir, berbeda dari error mutasi).
+  syncBanner: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
+  syncBannerText: {
+    color: '#B45309',
+  },
+  syncBannerClose: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  // Menonaktifkan kontrol saat mutasi sedang berjalan.
+  mutationDisabled: {
+    opacity: 0.5,
   },
 
   // ── Status Card ─────────────────────────────────────────────────────────────

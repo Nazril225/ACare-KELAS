@@ -14,6 +14,7 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -166,6 +167,14 @@ export default function BookingScreen() {
   // Order yang baru dibuat (untuk step success)
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
 
+  // Status pengiriman pesanan (Fase 2: createOrder mengembalikan Promise)
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Kunci sinkron anti-submit-ganda: state di atas baru berlaku setelah re-render,
+  // sedangkan ref langsung terlihat oleh pemanggilan pada frame yang sama.
+  const submittingRef = useRef(false);
+
   // Validation Error State
   const [errors, setErrors] = useState<{
     service?: string;
@@ -224,31 +233,53 @@ export default function BookingScreen() {
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   }
 
-  function handleConfirmOrder() {
+  async function handleConfirmOrder() {
+    // Cegah pengiriman ganda (retry/tekan berulang) saat masih diproses.
+    // Cek ref secara sinkron agar dua pemanggilan pada frame yang sama tetap tertahan.
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+
     // Validasi ulang
     if (!validateForm()) {
+      submittingRef.current = false;
       setStep('form');
       return;
     }
 
-    // Panggil fungsi createOrder dari ACareContext (Stage 1)
-    const newOrder = createOrder({
-      serviceType: selectedService.name as ServiceType,
-      price: selectedService.price,
-      date: selectedDate,
-      time: selectedTime,
-      customerName: currentUser.name,
-      customerPhone: currentUser.phone,
-      address: address.trim(),
-      addressNote: addressNote.trim() ? addressNote.trim() : undefined,
-      complaints: complaints.trim(),
-      acUnitsCount,
-      paymentMethod,
-    });
+    setIsSubmitting(true);
+    setSubmitError(null);
 
-    setCreatedOrder(newOrder);
-    setStep('success');
-    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    try {
+      // createOrder kini async: harga satuan dikalikan jumlah unit di service.
+      const newOrder = await createOrder({
+        serviceType: selectedService.name as ServiceType,
+        price: selectedService.price,
+        date: selectedDate,
+        time: selectedTime,
+        customerName: currentUser.name,
+        customerPhone: currentUser.phone,
+        address: address.trim(),
+        addressNote: addressNote.trim() ? addressNote.trim() : undefined,
+        complaints: complaints.trim(),
+        acUnitsCount,
+        paymentMethod,
+      });
+
+      setCreatedOrder(newOrder);
+      setStep('success');
+      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    } catch (error) {
+      // Tetap di layar review; jangan berpindah ke tampilan sukses.
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Pesanan gagal dibuat. Silakan coba lagi.';
+      setSubmitError(message);
+      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   }
 
   function handleViewOrders() {
@@ -642,6 +673,14 @@ export default function BookingScreen() {
           </Text>
         </View>
 
+        {/* Banner kegagalan pembuatan pesanan (Fase 2) */}
+        {submitError && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerTitle}>⚠️ Pesanan gagal dibuat</Text>
+            <Text style={styles.errorBannerItem}>{submitError}</Text>
+          </View>
+        )}
+
         {/* Kartu Ringkasan Detail */}
         <View style={styles.sectionCard}>
           <Text style={styles.reviewCardHeader}>Ringkasan Pesanan</Text>
@@ -737,12 +776,20 @@ export default function BookingScreen() {
         {/* Tombol Aksi Review */}
         <View style={styles.actionButtonsWrap}>
           <TouchableOpacity
-            style={styles.primaryBtn}
+            style={[styles.primaryBtn, isSubmitting && styles.primaryBtnDisabled]}
             activeOpacity={0.8}
+            disabled={isSubmitting}
             onPress={handleConfirmOrder}
             accessibilityRole="button"
             accessibilityLabel="Konfirmasi Pesanan">
-            <Text style={styles.primaryBtnText}>✓ Konfirmasi Pesanan</Text>
+            {isSubmitting ? (
+              <View style={styles.submittingRow}>
+                <ActivityIndicator size="small" color={ACareColors.white} />
+                <Text style={styles.primaryBtnText}>Memproses pesanan...</Text>
+              </View>
+            ) : (
+              <Text style={styles.primaryBtnText}>✓ Konfirmasi Pesanan</Text>
+            )}
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -1305,6 +1352,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: ACareColors.white,
+  },
+  primaryBtnDisabled: {
+    opacity: 0.6,
+  },
+  submittingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   secondaryBtn: {
     backgroundColor: ACareColors.white,

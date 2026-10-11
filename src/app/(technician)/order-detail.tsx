@@ -19,7 +19,7 @@
  *    tetap dipertahankan (sesuai perilaku fungsi yang sudah ada).
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -83,11 +83,24 @@ export default function TechnicianOrderDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
-  const { orders, currentTechnician, updateOrderStatus } = useACare();
+  const { orders, currentTechnician, updateOrderStatus, syncError, clearSyncError } =
+    useACare();
 
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isErrorFeedback, setIsErrorFeedback] = useState(false);
   const [statusNote, setStatusNote] = useState('');
+  // Guard sinkron + state loading untuk mencegah mutasi berulang.
+  const mutationLockRef = useRef(false);
+  const [isMutating, setIsMutating] = useState(false);
+  // Satu timer feedback per layar; timer lama dibatalkan sebelum menjadwalkan baru.
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Bersihkan timer saat unmount agar tidak ada setState setelah komponen hilang.
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    };
+  }, []);
 
   const order = useMemo(() => {
     return orders.find((o) => o.id === orderId);
@@ -102,7 +115,7 @@ export default function TechnicianOrderDetailScreen() {
   const nextStatus =
     order && isAssignedToMe ? NEXT_STATUS[order.status] : undefined;
 
-  function handleUpdateStatus() {
+  async function handleUpdateStatus() {
     if (!order || !nextStatus || !isAssignedToMe) {
       setIsErrorFeedback(true);
       setFeedbackMessage(
@@ -111,20 +124,48 @@ export default function TechnicianOrderDetailScreen() {
       scheduleClearFeedback();
       return;
     }
+    if (mutationLockRef.current) return;
 
-    const note = statusNote.trim();
-    updateOrderStatus(order.id, nextStatus, note.length > 0 ? note : undefined);
+    mutationLockRef.current = true;
+    setIsMutating(true);
+    try {
+      const note = statusNote.trim();
+      const result = await updateOrderStatus(
+        order.id,
+        nextStatus,
+        note.length > 0 ? note : undefined
+      );
 
-    setIsErrorFeedback(false);
-    setFeedbackMessage(
-      `Status pesanan berhasil diperbarui menjadi "${nextStatus}".`
-    );
-    setStatusNote('');
-    scheduleClearFeedback();
+      if (!result.ok) {
+        // Tampilkan pesan sukses hanya setelah mutasi benar-benar berhasil.
+        setIsErrorFeedback(true);
+        setFeedbackMessage(result.error.message);
+      } else {
+        setIsErrorFeedback(false);
+        setFeedbackMessage(
+          `Status pesanan berhasil diperbarui menjadi "${nextStatus}".`
+        );
+        setStatusNote('');
+      }
+      scheduleClearFeedback();
+    } catch (error) {
+      setIsErrorFeedback(true);
+      setFeedbackMessage(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Terjadi kesalahan tak terduga.'
+      );
+      scheduleClearFeedback();
+    } finally {
+      mutationLockRef.current = false;
+      setIsMutating(false);
+    }
   }
 
   function scheduleClearFeedback() {
-    setTimeout(() => {
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => {
+      feedbackTimerRef.current = null;
       setFeedbackMessage(null);
       setIsErrorFeedback(false);
     }, 4000);
@@ -218,6 +259,22 @@ export default function TechnicianOrderDetailScreen() {
           </View>
         )}
 
+        {/* ── Peringatan Sinkronisasi (non-blokir, dapat ditutup) ───────────── */}
+        {syncError && (
+          <View style={[styles.feedbackBanner, styles.syncBanner]}>
+            <Text style={[styles.feedbackIcon, styles.syncBannerText]}>!</Text>
+            <Text style={[styles.feedbackText, styles.syncBannerText]}>
+              {syncError.message}
+            </Text>
+            <TouchableOpacity
+              onPress={clearSyncError}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup peringatan sinkronisasi">
+              <Text style={styles.syncBannerClose}>Tutup</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* ── Status Saat Ini ───────────────────────────────────────────────── */}
         <View style={styles.statusCard}>
           <View style={styles.statusCardTop}>
@@ -274,8 +331,9 @@ export default function TechnicianOrderDetailScreen() {
             </View>
 
             <TouchableOpacity
-              style={styles.updateBtn}
+              style={[styles.updateBtn, isMutating && styles.mutationDisabled]}
               activeOpacity={0.8}
+              disabled={isMutating}
               onPress={handleUpdateStatus}
               accessibilityRole="button"
               accessibilityLabel={`Ubah status menjadi ${nextStatus}`}>
@@ -577,6 +635,23 @@ const styles = StyleSheet.create({
   },
   feedbackTextError: {
     color: '#B91C1C',
+  },
+  // Peringatan sinkronisasi (non-blokir, berbeda dari error mutasi).
+  syncBanner: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+  },
+  syncBannerText: {
+    color: '#B45309',
+  },
+  syncBannerClose: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  // Menonaktifkan kontrol saat mutasi sedang berjalan.
+  mutationDisabled: {
+    opacity: 0.5,
   },
 
   // ── Status Card ─────────────────────────────────────────────────────────────
