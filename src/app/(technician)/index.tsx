@@ -36,7 +36,7 @@ import { Order } from '@/types/acare';
 export default function TechnicianDashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { orders, currentTechnician } = useACare();
+  const { orders, currentTechnician, logout } = useACare();
 
   // ── Pesanan yang ditugaskan ke teknisi aktif ────────────────────────────────
   const assignedOrders = useMemo(() => {
@@ -82,18 +82,18 @@ export default function TechnicianDashboardScreen() {
           },
         ]}>
         <Text style={styles.emptyTechnicianIcon}>👷</Text>
-        <Text style={styles.emptyTechnicianTitle}>Teknisi belum dipilih</Text>
+        <Text style={styles.emptyTechnicianTitle}>Identitas teknisi tidak ada</Text>
         <Text style={styles.emptyTechnicianDesc}>
-          Pilih identitas teknisi melalui pemilihan peran sebelum mengakses
-          dashboard teknisi.
+          Sesi akun tidak memuat identitas teknisi. Keluar lalu login ulang
+          dengan akun teknisi untuk mengakses dashboard ini.
         </Text>
         <TouchableOpacity
           style={styles.exitBtn}
           activeOpacity={0.8}
-          onPress={() => router.replace('/role-select')}
+          onPress={() => void logout()}
           accessibilityRole="button"
-          accessibilityLabel="Kembali ke pemilihan peran">
-          <Text style={styles.exitBtnText}>← Pilih Peran</Text>
+          accessibilityLabel="Keluar dan login ulang">
+          <Text style={styles.exitBtnText}>← Keluar & Login Ulang</Text>
         </TouchableOpacity>
       </View>
     );

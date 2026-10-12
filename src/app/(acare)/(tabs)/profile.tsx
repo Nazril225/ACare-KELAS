@@ -23,12 +23,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
+import { UserRole } from '@/types/acare';
 
 const BOTTOM_NAV_HEIGHT = 80;
 
+const ROLE_LABELS: Record<UserRole, string> = {
+  customer: 'Customer',
+  admin: 'Admin',
+  technician: 'Teknisi',
+};
+
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { currentUser, orders, role, setRole } = useACare();
+  const { currentUser, orders, role, sessionRole, logout } = useACare();
+
+  async function handleLogout() {
+    await logout();
+  }
 
   // Hitung ringkasan pesanan customer ini
   const myOrders = useMemo(() => {
@@ -79,7 +90,7 @@ export default function ProfileScreen() {
           <View style={styles.roleBadge}>
             <Text style={styles.roleBadgeDot}>●</Text>
             <Text style={styles.roleBadgeText}>
-              {role === 'customer' ? 'Customer' : 'Admin'}
+              {role ? ROLE_LABELS[role] : 'Customer'}
             </Text>
           </View>
         </View>
@@ -145,7 +156,9 @@ export default function ProfileScreen() {
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>Peran Akun</Text>
           <View style={styles.accountRoleTag}>
-            <Text style={styles.accountRoleTagText}>Customer</Text>
+            <Text style={styles.accountRoleTagText}>
+              {sessionRole ? ROLE_LABELS[sessionRole] : 'Customer'}
+            </Text>
           </View>
         </View>
 
@@ -164,15 +177,15 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      {/* ── Aksi: Ganti Peran ───────────────────────────────────────────────── */}
+      {/* ── Aksi: Logout ─────────────────────────────────────────────────────── */}
       <TouchableOpacity
         style={styles.switchRoleBtn}
         activeOpacity={0.85}
-        onPress={() => setRole(null)}
+        onPress={handleLogout}
         accessibilityRole="button"
-        accessibilityLabel="Ganti peran masuk">
-        <Text style={styles.switchRoleBtnIcon}>⇄</Text>
-        <Text style={styles.switchRoleBtnText}>Ganti Peran / Keluar</Text>
+        accessibilityLabel="Keluar dari akun">
+        <Text style={styles.switchRoleBtnIcon}>⏻</Text>
+        <Text style={styles.switchRoleBtnText}>Keluar (Logout)</Text>
       </TouchableOpacity>
 
     </ScrollView>
@@ -380,7 +393,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // ── Ganti Peran ─────────────────────────────────────────────────────────────
+  // ── Logout ──────────────────────────────────────────────────────────────────
   switchRoleBtn: {
     flexDirection: 'row',
     alignItems: 'center',

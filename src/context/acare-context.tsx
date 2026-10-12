@@ -5,6 +5,15 @@
  * dijalankan melalui `acareService` (mock in-process), lalu `orders` dan
  * `technicians` disinkronkan kembali lewat refetch pasca-mutasi.
  *
+ * Fase 5A: menambahkan lapisan autentikasi LOKAL SIMULASI (bukan keamanan
+ * produksi, bukan otorisasi backend):
+ *  - `authStatus` / `session` / `sessionRole` dari hasil login lokal.
+ *  - `role` = peran EFEKTIF: pratinjau demo "Ganti Peran" (demoViewRole)
+ *    menimpa peran sesi demi keperluan tampilan. Fitur demo ini BUKAN login
+ *    dan BUKAN kontrol keamanan.
+ *  - `currentUser` / `currentTechnician` adalah nilai efektif yang mengikuti
+ *    pratinjau demo (identitas demo: pelanggan sesi / cust-1, teknisi tech-1).
+ *
  * Menjaga:
  *  - Peran & profil pengguna aktif (customer / admin / technician)
  *  - Daftar pesanan & teknisi (hasil sinkron dengan mock service)
@@ -40,8 +49,16 @@ import {
   SERVICES_DATA,
   TECHNICIANS_DATA,
 } from '@/constants/acare-data';
+import { DEMO_MODE, DEMO_TECHNICIAN_ID } from '@/constants/auth-demo';
 import { acareService } from '@/services/acare-service';
 import { ApiErrorCode, ApiResult, apiFailure } from '@/services/api-types';
+import { authService } from '@/services/auth-service';
+import { saveSession } from '@/services/session-storage';
+import {
+  AuthCredentials,
+  AuthSession,
+  AuthStatus,
+} from '@/types/auth';
 import {
   BookingFormData,
   CustomerUser,
@@ -88,30 +105,65 @@ export interface ACareError {
   message: string;
 }
 
+/** Hasil login bagi UI (membungkus detail ApiResult agar layar tetap ramping). */
+export type LoginResult =
+  | { ok: true; message?: undefined; persisted: boolean }
+  | { ok: false; message: string; persisted?: undefined };
+
 interface ACareContextType {
-  // ── Peran & Profil ──────────────────────────────────────────────────────────
+  // ── Autentikasi (Fase 5A — simulasi lokal, BUKAN keamanan produksi) ────────
   /**
-   * Peran pengguna yang aktif saat ini.
-   * `null` berarti belum memilih peran (layar pemilihan peran ditampilkan).
+   * Status autentikasi. `loading` = sedang memulihkan sesi tersimpan
+   * (SecureStore native / memori web).
+   */
+  authStatus: AuthStatus;
+  /** Sesi aktif; `null` bila belum/belum lagi login. */
+  session: AuthSession | null;
+  /** Peran dari akun sesi (tidak terpengaruh fitur demo "Ganti Peran"). */
+  sessionRole: UserRole | null;
+  /**
+   * Peran pratinjau demo "Ganti Peran".
+   * `null` berarti memakai peran sesi. Fitur ini BUKAN login/otorisasi.
+   */
+  demoViewRole: UserRole | null;
+  /** Fitur demo "Ganti Peran" aktif (nilai konstanta `DEMO_MODE`). */
+  demoMode: boolean;
+  /** Pratinjau demo aktif (peran tampilan berbeda dari peran sesi). */
+  isDemoPreviewing: boolean;
+  /**
+   * Peran EFEKTIF = demoViewRole (bila ada) atau peran sesi.
+   * `null` saat belum terautentikasi. Dipakai guard routing & tampilan.
    */
   role: UserRole | null;
   /**
-   * Ubah peran aktif (customer ↔ admin ↔ technician).
-   * Kirim `null` untuk kembali ke layar pemilihan peran.
+   * Login dengan kredensial demo (verifikasi lokal simulasi).
+   * @returns `{ ok: true }` saat sukses (guard routing otomatis memindahkan
+   * layar); `{ ok: false, message }` saat kredensial tidak valid.
+   * `persisted` = `false` bila sesi tidak dapat disimpan di storage.
    */
-  setRole: (role: UserRole | null) => void;
-  /** Profil pelanggan yang sedang "login" (dapat diganti untuk demo). */
-  currentUser: CustomerUser;
-  /** Ganti profil pelanggan aktif. */
-  setCurrentUser: (user: CustomerUser) => void;
+  login: (credentials: AuthCredentials) => Promise<LoginResult>;
   /**
-   * Teknisi yang sedang "login" pada peran technician.
-   * `null` berarti belum ada identitas teknisi terpilih; peran technician
-   * hanya boleh diaktifkan setelah teknisi dipilih.
+   * Logout: hapus sesi tersimpan + reset state autentikasi & pratinjau demo.
+   */
+  logout: () => Promise<void>;
+  /**
+   * Setel pratinjau demo "Ganti Peran" — BUKAN login, BUKAN otorisasi.
+   * `null` = kembali ke peran sesi. Pratinjau teknisi memakai
+   * `DEMO_TECHNICIAN_ID` (keputusan Fase 5A).
+   */
+  setDemoViewRole: (role: UserRole | null) => void;
+
+  // ── Profil Efektif ──────────────────────────────────────────────────────────
+  /**
+   * Profil pelanggan yang sedang tampil (mengikuti sesi & pratinjau demo).
+   * Identitas pratinjau: pelanggan sesi (customer) atau `cust-1`.
+   */
+  currentUser: CustomerUser;
+  /**
+   * Teknisi yang tampil pada peran technician (mengikuti sesi & pratinjau).
+   * Pratinjau teknisi memakai `tech-1`.
    */
   currentTechnician: Technician | null;
-  /** Tetapkan identitas teknisi aktif (dipakai sebelum masuk peran technician). */
-  setCurrentTechnician: (technician: Technician | null) => void;
 
   // ── Data Master (read-only dari luar context) ───────────────────────────────
   /** Daftar lengkap layanan AC yang tersedia. */
@@ -224,22 +276,101 @@ interface ACareProviderProps {
 }
 
 export function ACareProvider({ children }: ACareProviderProps) {
-  // Peran aktif (null = belum memilih, layar pemilihan peran tampil)
-  const [role, setRole] = useState<UserRole | null>(null);
+  // ── Autentikasi (Fase 5A) ──────────────────────────────────────────────────
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
+  const [session, setSession] = useState<AuthSession | null>(null);
+  // Pratinjau demo "Ganti Peran" (BUKAN login): menimpa peran tampilan.
+  const [demoViewRole, setDemoViewRoleState] = useState<UserRole | null>(null);
+  // Identitas teknisi pratinjau (keputusan Fase 5A: selalu tech-1).
+  const [demoViewTechnicianId, setDemoViewTechnicianId] = useState<string | null>(null);
 
-  // Profil pelanggan aktif (default: pelanggan pertama)
-  const [currentUser, setCurrentUser] = useState<CustomerUser>(
-    INITIAL_CUSTOMERS[0]
+  // Pulihkan sesi tersimpan saat startup (SecureStore native / memori web).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const restored = await authService.getStoredSession();
+      if (cancelled) return;
+      setSession(restored);
+      setAuthStatus(restored ? 'authenticated' : 'unauthenticated');
+      // Pratinjau demo tidak dipersistenkan; selalu reset saat boot.
+      setDemoViewRoleState(null);
+      setDemoViewTechnicianId(null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const login = useCallback(
+    async (credentials: AuthCredentials): Promise<LoginResult> => {
+      const result = await authService.login(credentials);
+      if (!result.ok) {
+        return { ok: false, message: result.error.message };
+      }
+      setSession(result.data);
+      setAuthStatus('authenticated');
+      setDemoViewRoleState(null);
+      setDemoViewTechnicianId(null);
+      // Persistensi web = in-memory (hilang saat refresh) → hanya peringatan.
+      const persisted = await saveSession(result.data);
+      return { ok: true, persisted };
+    },
+    []
   );
 
-  // Identitas teknisi aktif (default: belum dipilih → null)
-  const [currentTechnician, setCurrentTechnician] = useState<Technician | null>(
-    null
-  );
+  const logout = useCallback(async () => {
+    await authService.logout();
+    setSession(null);
+    setAuthStatus('unauthenticated');
+    setDemoViewRoleState(null);
+    setDemoViewTechnicianId(null);
+  }, []);
+
+  const setDemoViewRole = useCallback((nextRole: UserRole | null) => {
+    setDemoViewRoleState(nextRole);
+    // Pratinjau teknisi memakai identitas demo tetap (tech-1); juga dipakai
+    // saat pengguna terautentikasi sebagai teknisi agar identitas konsisten.
+    setDemoViewTechnicianId(nextRole === 'technician' ? DEMO_TECHNICIAN_ID : null);
+  }, []);
 
   // Pesanan & teknisi: seed awal langsung tampil, lalu direkonsiliasi service.
   const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
   const [technicians, setTechnicians] = useState<Technician[]>(TECHNICIANS_DATA);
+
+  // Data master statis (tidak termasuk cakupan operasi Fase 2).
+  const services: ServiceItem[] = SERVICES_DATA;
+  const customers: CustomerUser[] = INITIAL_CUSTOMERS;
+
+  // Peran efektif & turunan autentikasi.
+  const sessionRole: UserRole | null = session?.role ?? null;
+  const role: UserRole | null =
+    authStatus === 'authenticated' && session
+      ? demoViewRole ?? session.role
+      : null;
+  const isDemoPreviewing: boolean =
+    authStatus === 'authenticated' && session
+      ? demoViewRole !== null && demoViewRole !== session.role
+      : false;
+
+  // Profil pelanggan & teknisi EFEKTIF (mengikuti sesi + pratinjau demo).
+  const defaultCustomer = INITIAL_CUSTOMERS[0];
+  const currentUser = useMemo<CustomerUser>(() => {
+    if (session?.role === 'customer' && session.user.refId) {
+      return (
+        customers.find((c) => c.id === session.user.refId) ?? defaultCustomer
+      );
+    }
+    return defaultCustomer;
+  }, [customers, defaultCustomer, session]);
+
+  const currentTechnician = useMemo<Technician | null>(() => {
+    if (role !== 'technician' || !session) return null;
+    const targetId =
+      demoViewTechnicianId ??
+      (session.role === 'technician' ? session.user.refId ?? null : null);
+    if (!targetId) return null;
+    return technicians.find((t) => t.id === targetId) ?? null;
+  }, [role, session, demoViewTechnicianId, technicians]);
 
   // Pelaporan error non-silent untuk UI (tanpa mengubah call-site).
   const [lastError, setLastError] = useState<ACareError | null>(null);
@@ -310,7 +441,11 @@ export function ACareProvider({ children }: ACareProviderProps) {
   }, []);
 
   // Sinkronisasi awal: seed sudah tampil, refetch menyelaraskan dengan server.
+  // Sinkronisasi eksternal yang disengaja pada mount diperbolehkan; penonaktifan
+  // rule `set-state-in-effect` karena `refreshFromService` bersifat async
+  // (setState hanya terjadi setelah await, bukan sinkron dalam efek).
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refreshFromService();
   }, [refreshFromService]);
 
@@ -458,20 +593,22 @@ export function ACareProvider({ children }: ACareProviderProps) {
     return { total, pending, confirmed, inProgress, completed, cancelled, revenue };
   }, [orders]);
 
-  // Data master statis (tidak termasuk cakupan operasi Fase 2)
-  const services: ServiceItem[] = SERVICES_DATA;
-  const customers: CustomerUser[] = INITIAL_CUSTOMERS;
-
   // ── Nilai Konteks ─────────────────────────────────────────────────────────
 
   const contextValue = useMemo<ACareContextType>(
     () => ({
+      authStatus,
+      session,
+      sessionRole,
+      demoViewRole,
+      demoMode: DEMO_MODE,
+      isDemoPreviewing,
       role,
-      setRole,
+      login,
+      logout,
+      setDemoViewRole,
       currentUser,
-      setCurrentUser,
       currentTechnician,
-      setCurrentTechnician,
       services,
       technicians,
       customers,
@@ -490,7 +627,15 @@ export function ACareProvider({ children }: ACareProviderProps) {
       stats,
     }),
     [
+      authStatus,
+      session,
+      sessionRole,
+      demoViewRole,
+      isDemoPreviewing,
       role,
+      login,
+      logout,
+      setDemoViewRole,
       currentUser,
       currentTechnician,
       services,

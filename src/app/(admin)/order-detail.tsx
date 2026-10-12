@@ -125,7 +125,7 @@ export default function AdminOrderDetailScreen() {
   const assignedTech = useMemo(() => {
     if (!order?.technicianId) return null;
     return technicians.find((t) => t.id === order.technicianId);
-  }, [technicians, order?.technicianId]);
+  }, [technicians, order]);
 
   async function handleStatusChange(newStatus: OrderStatus) {
     if (!order) return;

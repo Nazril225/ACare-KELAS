@@ -2,6 +2,30 @@
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+## ⚠️ Autentikasi Demo (Fase 5A — Auth Core)
+
+Autentikasi pada aplikasi ini adalah **simulasi lokal** untuk demonstrasi kuliah, **bukan keamanan produksi**:
+
+- Seluruh data & verifikasi kredensial berjalan **in-process di perangkat** (mock service). Tidak ada server, tidak ada token yang divalidasi pihak mana pun.
+- **Sesi** disimpan di `expo-secure-store` (iOS/Android, terenkripsi di keychain/keystore) dan **in-memory di web** (hilang saat halaman di-refresh).
+- Guard navigasi (`Stack.Protected`) hanya pengalaman UX, **bukan otorisasi backend**.
+- Password plaintext **tidak disimpan** di aplikasi: yang tersimpan hanya `salt + SHA-256 digest` (lihat `src/constants/auth-demo.ts`). Nilai plaintext berikut sengaja didokumentasikan di README ini karena dikenal publik dan hanya untuk kelas.
+
+### Akun demo
+
+Password demo berlaku untuk semua akun: **`acare-2026`**
+
+| Peran | Email |
+| --- | --- |
+| Customer | `customer@acare.demo` |
+| Admin | `admin@acare.demo` |
+| Technician | `technician@acare.demo` |
+
+### Catatan penting
+
+- Fitur **"Ganti Peran"** (menu akun) adalah pratinjau **demo terpisah dari autentikasi** — mengubah tampilan area, bukan login, bukan otorisasi. Pratinjau teknisi memakai identitas tetap `tech-1`.
+- Di **web**, sesi bersifat sementara (in-memory): refresh halaman akan mengembalikan ke layar login.
+
 ## Get started
 
 1. Install dependencies

@@ -8,6 +8,9 @@ export function useColorScheme() {
   const [hasHydrated, setHasHydrated] = useState(false);
 
   useEffect(() => {
+    // Bendera hidrasi statis: sinkronisasi eksternal yang disengaja setelah
+    // mount di web; bukan setState berbasis derivasi render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setHasHydrated(true);
   }, []);
 

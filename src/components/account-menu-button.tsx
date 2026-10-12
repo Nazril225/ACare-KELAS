@@ -1,8 +1,14 @@
 /**
- * AccountMenuButton — Tombol akun (avatar) dengan menu pilihan peran.
+ * AccountMenuButton — Tombol akun (avatar) dengan menu demo "Ganti Peran" + Logout.
  *
- * Menampilkan avatar bulat yang dapat diklik. Saat diklik, muncul menu untuk
- * berpindah peran (Customer ↔ Admin) atau kembali ke layar pemilihan peran.
+ * Fase 5A:
+ *  - "Ganti Peran" kini adalah PRATINJAU DEMO (bukan login): memanggil
+ *    `setDemoViewRole(...)` dari ACareContext. Pratinjau teknisi selalu memakai
+ *    identitas `tech-1` (keputusan Fase 5A), sehingga tidak ada lagi langkah
+ *    pemilihan teknisi.
+ *  - Ditampilkan hanya bila `demoMode` aktif (`DEMO_MODE`).
+ *  - Baris "Kembali ke peran akun" mereset pratinjau (`setDemoViewRole(null)`).
+ *  - Baris "Keluar" memanggil `logout()`.
  *
  * Menggunakan `Modal` bawaan React Native sehingga tanpa dependency baru.
  */
@@ -17,10 +23,9 @@ import {
   View,
 } from 'react-native';
 
-import { TechnicianLoginPicker } from '@/components/technician/technician-login-picker';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
-import { Technician, UserRole } from '@/types/acare';
+import { UserRole } from '@/types/acare';
 
 interface AccountMenuButtonProps {
   /** Huruf awal yang ditampilkan di dalam avatar. */
@@ -38,24 +43,30 @@ interface RoleOption {
   description: string;
 }
 
+const ROLE_LABELS: Record<UserRole, string> = {
+  customer: 'Customer',
+  admin: 'Admin',
+  technician: 'Teknisi',
+};
+
 const ROLE_OPTIONS: RoleOption[] = [
   {
     role: 'customer',
     icon: '👤',
-    label: 'Masuk sebagai Customer',
-    description: 'Area layanan pelanggan',
+    label: 'Lihat sebagai Customer',
+    description: 'Pratinjau area layanan pelanggan',
   },
   {
     role: 'admin',
     icon: '🛡️',
-    label: 'Masuk sebagai Admin',
-    description: 'Dashboard operasional',
+    label: 'Lihat sebagai Admin',
+    description: 'Pratinjau dashboard operasional',
   },
   {
     role: 'technician',
     icon: '👷',
-    label: 'Masuk sebagai Teknisi',
-    description: 'Area pengerjaan lapangan',
+    label: 'Lihat sebagai Teknisi',
+    description: 'Pratinjau area lapangan (tech-1)',
   },
 ];
 
@@ -64,28 +75,29 @@ export function AccountMenuButton({
   size = 44,
   accessibilityLabel = 'Menu akun dan peran',
 }: AccountMenuButtonProps) {
-  const { role, setRole, technicians, currentTechnician, setCurrentTechnician } =
-    useACare();
+  const {
+    role,
+    sessionRole,
+    demoMode,
+    isDemoPreviewing,
+    setDemoViewRole,
+    logout,
+  } = useACare();
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<'menu' | 'technician'>('menu');
 
-  function choose(next: UserRole | null) {
+  function pickDemoRole(nextRole: UserRole) {
+    setDemoViewRole(nextRole);
     setOpen(false);
-    setStep('menu');
-    setRole(next);
   }
 
-  function chooseOption(option: RoleOption) {
-    if (option.role === 'technician') {
-      setStep('technician');
-      return;
-    }
-    choose(option.role);
+  function resetDemoRole() {
+    setDemoViewRole(null);
+    setOpen(false);
   }
 
-  function chooseTechnician(technician: Technician) {
-    setCurrentTechnician(technician);
-    choose('technician');
+  async function handleLogout() {
+    setOpen(false);
+    await logout();
   }
 
   const dynamicAvatar = {
@@ -99,10 +111,7 @@ export function AccountMenuButton({
       <TouchableOpacity
         style={[styles.avatar, dynamicAvatar]}
         activeOpacity={0.8}
-        onPress={() => {
-          setStep('menu');
-          setOpen(true);
-        }}
+        onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}>
         <Text style={styles.avatarInitial}>{initial}</Text>
@@ -117,76 +126,94 @@ export function AccountMenuButton({
           <Pressable style={styles.sheet} onPress={() => {}}>
             <View style={styles.sheetHandle} />
 
-            {step === 'technician' ? (
-              <TechnicianLoginPicker
-                technicians={technicians}
-                selectedId={currentTechnician?.id ?? null}
-                onSelect={chooseTechnician}
-                onCancel={() => setStep('menu')}
-              />
-            ) : (
-              <>
-                <Text style={styles.sheetTitle}>Ganti Peran</Text>
-                <Text style={styles.sheetSubtitle}>
-                  Masuk sebagai peran lain untuk mengakses fitur yang berbeda
+            {isDemoPreviewing ? (
+              <View style={styles.previewNotice}>
+                <Text style={styles.previewNoticeText}>
+                  Anda sedang melihat area sebagai{' '}
+                  <Text style={styles.previewNoticeStrong}>
+                    {ROLE_LABELS[role ?? 'customer']}
+                  </Text>{' '}
+                  (pratinjau demo, bukan login/otorisasi).
                 </Text>
+              </View>
+            ) : null}
 
-                {ROLE_OPTIONS.map((option) => {
-                  const isActive = role === option.role;
-                  return (
-                    <TouchableOpacity
-                      key={option.role}
-                      style={[
-                        styles.optionRow,
-                        isActive && styles.optionRowActive,
-                      ]}
-                      activeOpacity={0.8}
-                      onPress={() => chooseOption(option)}
-                      accessibilityRole="button"
-                      accessibilityLabel={option.label}>
-                      <View style={styles.optionIconWrap}>
-                        <Text style={styles.optionIcon}>{option.icon}</Text>
-                      </View>
+            <Text style={styles.sheetTitle}>Ganti Peran (Demo)</Text>
+            <Text style={styles.sheetSubtitle}>
+              Mengganti tampilan area untuk presentasi. Bukan login, bukan
+              otorisasi; perubahan hanya pada data mock.
+            </Text>
 
-                      <View style={styles.optionTextWrap}>
-                        <Text style={styles.optionLabel}>{option.label}</Text>
-                        <Text style={styles.optionDescription}>
-                          {option.description}
-                        </Text>
-                      </View>
+            {demoMode ? (
+              ROLE_OPTIONS.map((option) => {
+                const isActive = role === option.role;
+                return (
+                  <TouchableOpacity
+                    key={option.role}
+                    style={[
+                      styles.optionRow,
+                      isActive && styles.optionRowActive,
+                    ]}
+                    activeOpacity={0.8}
+                    onPress={() => pickDemoRole(option.role)}
+                    accessibilityRole="button"
+                    accessibilityLabel={option.label}>
+                    <View style={styles.optionIconWrap}>
+                      <Text style={styles.optionIcon}>{option.icon}</Text>
+                    </View>
 
-                      {isActive ? (
-                        <Text style={styles.optionCheck}>✓</Text>
-                      ) : (
-                        <Text style={styles.optionChevron}>›</Text>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
+                    <View style={styles.optionTextWrap}>
+                      <Text style={styles.optionLabel}>{option.label}</Text>
+                      <Text style={styles.optionDescription}>
+                        {option.description}
+                      </Text>
+                    </View>
 
-                <View style={styles.divider} />
-
-                <TouchableOpacity
-                  style={styles.switchRoleRow}
-                  activeOpacity={0.7}
-                  onPress={() => choose(null)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Ganti peran dan pilih ulang">
-                  <Text style={styles.switchRoleText}>
-                    ⇄  Ganti Peran (Pilih Ulang)
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.cancelBtn}
-                  activeOpacity={0.7}
-                  onPress={() => setOpen(false)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tutup menu akun">
-                  <Text style={styles.cancelBtnText}>Batal</Text>
-                </TouchableOpacity>
-              </>
+                    {isActive ? (
+                      <Text style={styles.optionCheck}>✓</Text>
+                    ) : (
+                      <Text style={styles.optionChevron}>›</Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })
+            ) : (
+              <Text style={styles.demoOffText}>
+                {'Fitur demo "Ganti Peran" saat ini nonaktif (DEMO_MODE=false).'}
+              </Text>
             )}
+
+            <View style={styles.divider} />
+
+            <TouchableOpacity
+              style={styles.switchRoleRow}
+              activeOpacity={0.7}
+              onPress={resetDemoRole}
+              accessibilityRole="button"
+              accessibilityLabel="Kembali ke peran akun">
+              <Text style={styles.switchRoleText}>
+                ⇄  Kembali ke peran akun (
+                {sessionRole ? ROLE_LABELS[sessionRole] : 'belum login'})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.logoutRow}
+              activeOpacity={0.7}
+              onPress={handleLogout}
+              accessibilityRole="button"
+              accessibilityLabel="Keluar dari akun">
+              <Text style={styles.logoutText}>Keluar (Logout)</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.cancelBtn}
+              activeOpacity={0.7}
+              onPress={() => setOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup menu akun">
+              <Text style={styles.cancelBtnText}>Batal</Text>
+            </TouchableOpacity>
           </Pressable>
         </Pressable>
       </Modal>
@@ -244,6 +271,23 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
 
+  // ── Notice pratinjau demo ────────────────────────────────────────────────────
+  previewNotice: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  previewNoticeText: {
+    fontSize: 12,
+    color: '#92400E',
+    lineHeight: 17,
+  },
+  previewNoticeStrong: {
+    fontWeight: '800',
+    color: '#78350F',
+  },
+
   // ── Role Option ──────────────────────────────────────────────────────────────
   optionRow: {
     flexDirection: 'row',
@@ -293,6 +337,10 @@ const styles = StyleSheet.create({
     color: ACareColors.slate300,
     fontWeight: '700',
   },
+  demoOffText: {
+    fontSize: 12,
+    color: ACareColors.slate500,
+  },
 
   // ── Divider & Switch Role ────────────────────────────────────────────────────
   divider: {
@@ -313,6 +361,22 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: ACareColors.primary,
+  },
+
+  // ── Logout ───────────────────────────────────────────────────────────────────
+  logoutRow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
+  },
+  logoutText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#B91C1C',
   },
 
   // ── Cancel ───────────────────────────────────────────────────────────────────

@@ -11,6 +11,7 @@ export type ApiErrorCode =
   | 'NOT_FOUND'
   | 'VALIDATION_ERROR'
   | 'CONFLICT'
+  | 'UNAUTHORIZED'
   | 'SERVER_ERROR';
 
 /** Detail kesalahan terstruktur pada respons gagal. */

@@ -93,7 +93,7 @@ export default function OrderDetailScreen() {
   const assignedTech = useMemo(() => {
     if (!order?.technicianId) return null;
     return technicians.find((t) => t.id === order.technicianId);
-  }, [technicians, order?.technicianId]);
+  }, [technicians, order]);
 
   // Jika order tidak ditemukan
   if (!order) {
