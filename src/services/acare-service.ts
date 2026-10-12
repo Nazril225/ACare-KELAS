@@ -1,12 +1,15 @@
 /**
- * Facade ACareService — titik integrasi masa depan untuk ACareContext.
+ * Facade ACareService — titik integrasi untuk ACareContext.
  *
- * Saat ini seluruh operasi diteruskan ke mock API in-process, divalidasi
- * melalui parser `parse*`, lalu hasil DTO dipetakan ke model aplikasi.
- * Nantinya implementasi dapat diganti (mis. fetch ke server nyata) tanpa
- * mengubah konsumen selama kontrak tetap sama.
+ * Transport dipilih secara EKSPLISIT lewat `service-config`:
+ *  - `mock` (default) → mock API in-process (perilaku tidak berubah).
+ *  - `http`           → adapter HTTP BELUM tersedia; setiap metode stub
+ *                       mengembalikan kegagalan yang jelas (bukan fallback
+ *                       diam-diam ke mock, tanpa endpoint buatan).
  *
- * Fase 2: facade ini menjadi sumber data operasi bagi ACareContext.
+ * Apapun transportnya, hasil selalu divalidasi melalui parser `parse*` lalu
+ * dipetakan ke model aplikasi. Selama kontrak yang sama dipertahankan,
+ * implementasi transport dapat diganti tanpa mengubah konsumen.
  */
 
 import {
@@ -17,7 +20,7 @@ import {
   ServiceItem,
   Technician,
 } from '@/types/acare';
-import { ApiResult, apiSuccess } from './api-types';
+import { ApiResult, apiFailure, apiSuccess } from './api-types';
 import { CreateOrderDTO } from './acare-dto';
 import {
   parseCustomer,
@@ -38,11 +41,13 @@ import {
   mockServices,
   mockTechnicians,
 } from './mock/acare-mock-service';
+import { isHttpMode } from './service-config';
+import { isHttpConfigured } from './http/http-config';
 
 /** Input pembuatan pesanan: data form + identitas pelanggan aktif. */
 export type CreateOrderInput = BookingFormData & { customerId: string };
 
-/** Kontrak service yang akan dikonsumsi ACareContext pada fase integrasi. */
+/** Kontrak service yang dikonsumsi ACareContext. */
 export interface ACareService {
   getServices(): Promise<ApiResult<ServiceItem[]>>;
   getCustomers(): Promise<ApiResult<CustomerUser[]>>;
@@ -105,60 +110,140 @@ function toCreateOrderDTO(input: CreateOrderInput): CreateOrderDTO {
   };
 }
 
-export const acareService: ACareService = {
-  async getServices() {
-    return parseMapListResult(await mockServices.list(), parseServiceList, toServiceItem);
-  },
+// ─── Transport: mock (default) ───────────────────────────────────────────────
 
-  async getCustomers() {
-    return parseMapListResult(await mockCustomers.list(), parseCustomerList, toCustomerUser);
-  },
+/** Implementasi ACareService di atas mock API in-process (perilaku Fase 2–5). */
+function createMockACareService(): ACareService {
+  return {
+    async getServices() {
+      return parseMapListResult(
+        await mockServices.list(),
+        parseServiceList,
+        toServiceItem
+      );
+    },
 
-  async getCustomerById(id) {
-    return parseMapResult(await mockCustomers.getById(id), parseCustomer, toCustomerUser);
-  },
+    async getCustomers() {
+      return parseMapListResult(
+        await mockCustomers.list(),
+        parseCustomerList,
+        toCustomerUser
+      );
+    },
 
-  async getTechnicians() {
-    return parseMapListResult(await mockTechnicians.list(), parseTechnicianList, toTechnician);
-  },
+    async getCustomerById(id) {
+      return parseMapResult(
+        await mockCustomers.getById(id),
+        parseCustomer,
+        toCustomerUser
+      );
+    },
 
-  async getTechnicianById(id) {
-    return parseMapResult(await mockTechnicians.getById(id), parseTechnician, toTechnician);
-  },
+    async getTechnicians() {
+      return parseMapListResult(
+        await mockTechnicians.list(),
+        parseTechnicianList,
+        toTechnician
+      );
+    },
 
-  async getOrders() {
-    return parseMapListResult(await mockOrders.list(), parseOrderList, toOrder);
-  },
+    async getTechnicianById(id) {
+      return parseMapResult(
+        await mockTechnicians.getById(id),
+        parseTechnician,
+        toTechnician
+      );
+    },
 
-  async getOrderById(id) {
-    return parseMapResult(await mockOrders.getById(id), parseOrder, toOrder);
-  },
+    async getOrders() {
+      return parseMapListResult(await mockOrders.list(), parseOrderList, toOrder);
+    },
 
-  async createOrder(input) {
-    return parseMapResult(
-      await mockOrders.create(toCreateOrderDTO(input)),
-      parseOrder,
-      toOrder
+    async getOrderById(id) {
+      return parseMapResult(await mockOrders.getById(id), parseOrder, toOrder);
+    },
+
+    async createOrder(input) {
+      return parseMapResult(
+        await mockOrders.create(toCreateOrderDTO(input)),
+        parseOrder,
+        toOrder
+      );
+    },
+
+    async updateOrderStatus(id, status, notes) {
+      return parseMapResult(
+        await mockOrders.updateStatus(id, status, notes),
+        parseOrder,
+        toOrder
+      );
+    },
+
+    async assignTechnician(id, technicianId) {
+      return parseMapResult(
+        await mockOrders.assignTechnician(id, technicianId),
+        parseOrder,
+        toOrder
+      );
+    },
+
+    async cancelOrder(id, reason) {
+      return parseMapResult(await mockOrders.cancel(id, reason), parseOrder, toOrder);
+    },
+  };
+}
+
+// ─── Transport: HTTP (stub — BELUM tersedia) ────────────────────────────────
+
+/**
+ * Kegagalan yang jelas ketika adapter HTTP dipilih tetapi belum tersedia.
+ *
+ * Kedua kondisi memakai `NETWORK_ERROR` + `status: 0` sesuai konvensi
+ * `ApiFailure.status` (0 = tidak ada respons HTTP). Tidak ada request yang
+ * dikirim, jadi tidak boleh terlihat seperti respons server nyata:
+ *  - base URL belum dikonfigurasi → pesan konfigurasi yang jelas.
+ *  - base URL ada tapi adapter belum dibuat → pesan adapter belum tersedia.
+ * Bukan fallback diam-diam ke mock, dan tanpa mengarang endpoint/kontrak.
+ */
+function httpUnavailable(): ApiResult<never> {
+  if (!isHttpConfigured()) {
+    return apiFailure(
+      'NETWORK_ERROR',
+      'Base URL API belum dikonfigurasi (EXPO_PUBLIC_API_URL).',
+      0
     );
-  },
+  }
+  return apiFailure('NETWORK_ERROR', 'Adapter HTTP belum tersedia.', 0);
+}
 
-  async updateOrderStatus(id, status, notes) {
-    return parseMapResult(
-      await mockOrders.updateStatus(id, status, notes),
-      parseOrder,
-      toOrder
-    );
-  },
+/**
+ * Stub transport HTTP (Fase 6.1). Setiap metode mengembalikan kegagalan yang
+ * konsisten; tidak ada endpoint, path, maupun kontrak server yang dikarang.
+ * Implementasi nyata menyusul saat backend/kontrak tersedia (fase berikutnya).
+ */
+function createHttpACareService(): ACareService {
+  const unavailable = async (): Promise<ApiResult<never>> => httpUnavailable();
+  return {
+    getServices: unavailable,
+    getCustomers: unavailable,
+    getCustomerById: unavailable,
+    getTechnicians: unavailable,
+    getTechnicianById: unavailable,
+    getOrders: unavailable,
+    getOrderById: unavailable,
+    createOrder: unavailable,
+    updateOrderStatus: unavailable,
+    assignTechnician: unavailable,
+    cancelOrder: unavailable,
+  };
+}
 
-  async assignTechnician(id, technicianId) {
-    return parseMapResult(
-      await mockOrders.assignTechnician(id, technicianId),
-      parseOrder,
-      toOrder
-    );
-  },
+// ─── Seleksi transport (eksplisit, bukan otomatis) ─────────────────────────────
 
-  async cancelOrder(id, reason) {
-    return parseMapResult(await mockOrders.cancel(id, reason), parseOrder, toOrder);
-  },
-};
+function selectACareService(): ACareService {
+  if (isHttpMode()) return createHttpACareService();
+  return createMockACareService();
+}
+
+/** Service aktif — mock (default) atau stub HTTP, bergantung `service-config`. */
+export const acareService: ACareService = selectACareService();

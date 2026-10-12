@@ -49,6 +49,15 @@ Pemetaan status HTTP (sementara, tanpa kontrak backend): 400/422 → `VALIDATION
 
 Salin `.env.example` menjadi `.env` lalu isi `EXPO_PUBLIC_API_URL` **hanya setelah backend tersedia**. Sesuai konvensi Expo, variabel **wajib** diawali `EXPO_PUBLIC_` dan diakses secara statis (`process.env.EXPO_PUBLIC_API_URL`). **Jangan** menyimpan secret, token, atau password pada variabel `EXPO_PUBLIC_*` — nilainya ter-inline plaintext ke bundle. File `.env` di-ignore Git; `.env.example` tetap dilacak.
 
+### Mode layanan (Fase 6.1)
+
+Transport service dipilih secara **eksplisit** lewat `EXPO_PUBLIC_SERVICE_MODE`:
+
+- `mock` (**default**) — `ACareService` memakai mock API in-process; perilaku aplikasi tidak berubah.
+- `http` — `ACareService` memakai adapter HTTP. **Adapter belum tersedia** (stub sementara): setiap panggilan mengembalikan error yang jelas (`NETWORK_ERROR`, `status: 0`) — dengan pesan konfigurasi bila base URL belum diset, atau pesan "Adapter HTTP belum tersedia" bila base URL sudah terisi. Tidak ada request yang dikirim, sehingga `status: 0` (tanpa respons HTTP) dipakai untuk kedua kondisi — **bukan** fallback diam-diam ke mock.
+
+Syarat aktivasi HTTP adalah **dua-duanya**: mode eksplisit `'http'` **dan** `EXPO_PUBLIC_API_URL` terisi. Mengisi `EXPO_PUBLIC_API_URL` saja **tidak** mengaktifkan HTTP. **Jangan** menaruh rahasia di variabel `EXPO_PUBLIC_*`.
+
 ## Get started
 
 1. Install dependencies
