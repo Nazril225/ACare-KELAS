@@ -6,12 +6,19 @@
  * meski tanpa server HTTP nyata. Fase 1 memakai mock in-process.
  */
 
-/** Kode kesalahan yang mungkin dikembalikan lapisan service. */
+/**
+ * Kode kesalahan yang mungkin dikembalikan lapisan service.
+ *
+ * `NETWORK_ERROR` dan `TIMEOUT` merepresentasikan kegagalan yang TIDAK
+ * menghasilkan respons HTTP (lihat konvensi `status: 0` pada `ApiFailure`).
+ */
 export type ApiErrorCode =
   | 'NOT_FOUND'
   | 'VALIDATION_ERROR'
   | 'CONFLICT'
   | 'UNAUTHORIZED'
+  | 'NETWORK_ERROR'
+  | 'TIMEOUT'
   | 'SERVER_ERROR';
 
 /** Detail kesalahan terstruktur pada respons gagal. */
@@ -27,7 +34,14 @@ export interface ApiSuccess<T> {
   data: T;
 }
 
-/** Respons gagal dengan detail kesalahan dan status HTTP. */
+/**
+ * Respons gagal dengan detail kesalahan dan status HTTP.
+ *
+ * Konvensi `status`:
+ *  - `> 0` → kode status HTTP respons yang diterima.
+ *  - `0`   → TIDAK ada respons HTTP (network error, timeout, atau base URL
+ *           belum dikonfigurasi). Lihat `NETWORK_ERROR` / `TIMEOUT`.
+ */
 export interface ApiFailure {
   ok: false;
   status: number;

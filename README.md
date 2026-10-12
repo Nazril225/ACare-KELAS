@@ -26,6 +26,29 @@ Password demo berlaku untuk semua akun: **`acare-2026`**
 - Fitur **"Ganti Peran"** (menu akun) adalah pratinjau **demo terpisah dari autentikasi** — mengubah tampilan area, bukan login, bukan otorisasi. Pratinjau teknisi memakai identitas tetap `tech-1`.
 - Di **web**, sesi bersifat sementara (in-memory): refresh halaman akan mengembalikan ke layar login.
 
+## 🌐 Fondasi HTTP Client (Fase 6.0)
+
+Fase 6.0 menambahkan **fondasi HTTP client** (`src/services/http/`) sebagai persiapan integrasi REST API. **Belum ada backend, endpoint, maupun adapter data ACare**, dan **HTTP tidak aktif otomatis**.
+
+- **Mock tetap menjadi implementasi default.** `acareService` masih 100% mock; UI, autentikasi, routing, dan CRUD tidak berubah.
+- Base URL dibaca dari variabel opsional `EXPO_PUBLIC_API_URL`. Tanpa nilai tersebut, aplikasi berjalan seperti biasa (mock) dan permintaan HTTP mengembalikan `NETWORK_ERROR` (`status: 0`) — bukan crash.
+- `src/services/http/http-client.ts` membungkus `fetch` dan selalu mengembalikan `ApiResult` (tidak melempar error mentah), dengan pemetaan status HTTP ke `ApiErrorCode`.
+
+### Kode error & konvensi `status`
+
+`ApiErrorCode` kini memuat `NETWORK_ERROR` dan `TIMEOUT`. Konvensi `ApiFailure.status`:
+
+- `> 0` → kode status HTTP dari respons yang diterima.
+- `0` → **tidak ada respons HTTP** (network error, timeout, atau base URL belum dikonfigurasi).
+
+Pemetaan status HTTP (sementara, tanpa kontrak backend): 400/422 → `VALIDATION_ERROR`; **401 dan 403** → `UNAUTHORIZED`; 404 → `NOT_FOUND`; 409 → `CONFLICT`; 5xx dan 4xx lainnya → `SERVER_ERROR`.
+
+> Keterbatasan yang diketahui: **HTTP 403 dipetakan ke `UNAUTHORIZED`** karena belum ada kode `FORBIDDEN`. Akan ditinjau saat kontrak backend tersedia.
+
+### Konfigurasi environment
+
+Salin `.env.example` menjadi `.env` lalu isi `EXPO_PUBLIC_API_URL` **hanya setelah backend tersedia**. Sesuai konvensi Expo, variabel **wajib** diawali `EXPO_PUBLIC_` dan diakses secara statis (`process.env.EXPO_PUBLIC_API_URL`). **Jangan** menyimpan secret, token, atau password pada variabel `EXPO_PUBLIC_*` — nilainya ter-inline plaintext ke bundle. File `.env` di-ignore Git; `.env.example` tetap dilacak.
+
 ## Get started
 
 1. Install dependencies
