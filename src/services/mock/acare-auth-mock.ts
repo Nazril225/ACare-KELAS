@@ -14,10 +14,29 @@
 
 import * as Crypto from 'expo-crypto';
 
-import { INITIAL_CUSTOMERS, TECHNICIANS_DATA } from '@/constants/acare-data';
+import { TECHNICIANS_DATA } from '@/constants/acare-data';
 import { DEMO_ACCOUNT_RECORDS } from '@/constants/auth-demo';
-import { AuthCredentials, AuthSession, AuthUser, DemoAccountRecord } from '@/types/auth';
+import {
+  AuthCredentials,
+  AuthSession,
+  AuthUser,
+  DemoAccountRecord,
+  RegisterInput,
+} from '@/types/auth';
 import { ApiResult, apiFailure, apiSuccess } from '../api-types';
+import { CustomerDTO } from '../acare-dto';
+import { addCustomer, db, nextCustomerId } from './acare-mock-db';
+
+/**
+ * Registry akun in-process yang DAPAT bertambah (registrasi pelanggan).
+ *
+ * Di-seed dari `DEMO_ACCOUNT_RECORDS` (akun demo admin/teknisi/pelanggan) agar
+ * perilaku login lama tidak berubah. Akun yang didaftarkan saat runtime bersifat
+ * sementara: hilang ketika aplikasi dimulai ulang (tidak ada persistensi).
+ */
+const accounts: DemoAccountRecord[] = DEMO_ACCOUNT_RECORDS.map((account) => ({
+  ...account,
+}));
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -41,6 +60,12 @@ function digestHex(salt: string, password: string): Promise<string> {
   return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, salt + password);
 }
 
+/** Salt acak (hex) dari RNG perangkat; dipakai per-akun saat registrasi. */
+async function randomSaltHex(): Promise<string> {
+  const bytes = await Crypto.getRandomBytesAsync(16);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** Bangun AuthUser dari catatan akun demo (tanpa apapun yang bersifat rahasia). */
 function resolveUser(record: DemoAccountRecord): AuthUser {
   if (record.role === 'technician') {
@@ -55,11 +80,13 @@ function resolveUser(record: DemoAccountRecord): AuthUser {
     };
   }
   if (record.role === 'customer') {
-    const cust = INITIAL_CUSTOMERS.find((c) => c.id === record.refId);
+    // Sumber kebenaran profil pelanggan adalah mock DB (seed + registrasi),
+    // sehingga akun yang baru didaftarkan tetap resolve ke profil yang benar.
+    const cust = db().customers.find((c) => c.id === record.refId);
     return {
       id: record.refId ?? record.email,
       refId: record.refId,
-      name: cust?.name ?? 'Pelanggan Demo',
+      name: cust?.full_name ?? 'Pelanggan Demo',
       email: record.email,
       role: 'customer',
       phone: cust?.phone,
@@ -86,7 +113,7 @@ export const mockAuth = {
       return apiFailure('VALIDATION_ERROR', 'Kata sandi wajib diisi.', 422);
     }
 
-    const record = DEMO_ACCOUNT_RECORDS.find((a) => a.email.toLowerCase() === email);
+    const record = accounts.find((a) => a.email.toLowerCase() === email);
     if (!record) {
       return apiFailure('UNAUTHORIZED', 'Email atau password salah.', 401);
     }
@@ -104,5 +131,82 @@ export const mockAuth = {
       issuedAt: new Date().toISOString(),
     };
     return apiSuccess(session);
+  },
+
+  /**
+   * Registrasi pelanggan baru (simulasi lokal).
+   *
+   * Aturan:
+   *  - Nama, email, password, dan konfirmasi wajib; password minimal 8 karakter.
+   *  - Email dinormalisasi (`trim().toLowerCase()`) dan harus unik (409 bila ada).
+   *  - Role SELALU `customer` — tidak pernah diambil dari input pengguna.
+   *  - Yang disimpan hanya salt + digest SHA-256; tidak ada plaintext.
+   *  - Membuat profil pelanggan (CustomerUser) agar login berikutnya resolve benar.
+   *
+   * @returns `AuthUser` pelanggan yang dibuat (status 201).
+   */
+  async register(input: RegisterInput): Promise<ApiResult<AuthUser>> {
+    const name = input.name.trim();
+    const email = input.email.trim().toLowerCase();
+    const password = input.password;
+
+    if (!name) {
+      return apiFailure('VALIDATION_ERROR', 'Nama lengkap wajib diisi.', 422);
+    }
+    if (!email) {
+      return apiFailure('VALIDATION_ERROR', 'Email wajib diisi.', 422);
+    }
+    if (!isValidEmail(email)) {
+      return apiFailure('VALIDATION_ERROR', 'Format email tidak valid.', 422);
+    }
+    if (!password) {
+      return apiFailure('VALIDATION_ERROR', 'Kata sandi wajib diisi.', 422);
+    }
+    if (password.length < 8) {
+      return apiFailure('VALIDATION_ERROR', 'Kata sandi minimal 8 karakter.', 422);
+    }
+    if (input.confirmPassword !== password) {
+      return apiFailure('VALIDATION_ERROR', 'Konfirmasi kata sandi tidak cocok.', 422);
+    }
+    if (accounts.some((a) => a.email.toLowerCase() === email)) {
+      return apiFailure('CONFLICT', 'Email sudah terdaftar.', 409);
+    }
+
+    const salt = await randomSaltHex();
+    const passwordDigest = await digestHex(salt, password);
+
+    // Profil pelanggan tersimpan di mock DB (sumber kebenaran yang sama dengan
+    // pelanggan seed), dengan ID unik dan refId akun yang konsisten.
+    const customerId = nextCustomerId();
+    const customer: CustomerDTO = {
+      id: customerId,
+      full_name: name,
+      email,
+      phone: (input.phone ?? '').trim(),
+      address: (input.address ?? '').trim(),
+    };
+    addCustomer(customer);
+
+    accounts.push({
+      id: `acct-${customerId}`,
+      email,
+      role: 'customer',
+      refId: customerId,
+      salt,
+      passwordDigest,
+    });
+
+    return apiSuccess(
+      {
+        id: customerId,
+        refId: customerId,
+        name,
+        email,
+        role: 'customer',
+        phone: customer.phone,
+        address: customer.address,
+      },
+      201
+    );
   },
 };

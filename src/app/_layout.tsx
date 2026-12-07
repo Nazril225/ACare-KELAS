@@ -36,6 +36,7 @@ function RootNavigator() {
 
       <Stack.Protected guard={authStatus === 'unauthenticated'}>
         <Stack.Screen name="login" />
+        <Stack.Screen name="register" />
       </Stack.Protected>
 
       <Stack.Protected

@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { CustomerCard } from '@/components/admin/customer-card';
+import { RequestState } from '@/components/acare/request-state';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 import { CustomerUser } from '@/types/acare';
@@ -32,7 +33,7 @@ import { CustomerUser } from '@/types/acare';
 export default function AdminCustomersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { customers, orders } = useACare();
+  const { customers, orders, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
 
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -158,8 +159,20 @@ export default function AdminCustomersScreen() {
         )}
       </View>
 
+      <RequestState
+        loading={isRefreshing && !syncError}
+        errorMessage={syncError?.message}
+        errorCode={syncError?.code}
+        staleMessage={
+          syncError && lastSyncAt
+            ? `Data terakhir: ${new Date(lastSyncAt).toLocaleString('id-ID')}`
+            : undefined
+        }
+        onRetry={() => void refresh()}
+      />
+
       {/* ── Customers List / Empty State ────────────────────────────────────── */}
-      {filteredCustomers.length === 0 ? (
+      {filteredCustomers.length === 0 && !syncError ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>👥</Text>
           <Text style={styles.emptyTitle}>

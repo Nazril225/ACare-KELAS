@@ -20,6 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActiveOrderCard } from '@/components/acare/active-order-card';
+import { RequestState } from '@/components/acare/request-state';
 import { ServiceCard } from '@/components/acare/service-card';
 import { AccountMenuButton } from '@/components/account-menu-button';
 import { ACareColors } from '@/constants/theme';
@@ -34,7 +35,15 @@ const BOTTOM_NAV_HEIGHT = 80; // tinggi estimasi native bottom tab bar
 
 export default function HomeCustomerScreen() {
   const router = useRouter();
-  const { currentUser, services, activeCustomerOrders } = useACare();
+  const {
+    currentUser,
+    services,
+    activeCustomerOrders,
+    syncError,
+    isRefreshing,
+    lastSyncAt,
+    refresh,
+  } = useACare();
   const insets = useSafeAreaInsets();
 
   // ── Handler navigasi ────────────────────────────────────────────────────────
@@ -55,6 +64,14 @@ export default function HomeCustomerScreen() {
       pathname: '/(acare)/order-detail',
       params: { orderId: order.id },
     });
+  }
+
+  function handleOpenSensorDemo() {
+    router.push('/sensor-demo');
+  }
+
+  function handleOpenPraktikum() {
+    router.push('/(acare)/praktikum');
   }
 
   // ── Nama sapaan ────────────────────────────────────────────────────────────
@@ -119,6 +136,29 @@ export default function HomeCustomerScreen() {
         <Text style={styles.heroEmoji}>❄️</Text>
       </View>
 
+      {/* ── Week 7: Demo Sensor ───────────────────────────────────────────── */}
+      <View style={styles.demoButtons}>
+        <TouchableOpacity
+          style={styles.praktikumDemoButton}
+          activeOpacity={0.8}
+          onPress={handleOpenPraktikum}
+          accessibilityRole="button"
+          accessibilityLabel="Buka Hub Praktikum Modul 1 sampai 3">
+          <Text style={styles.praktikumDemoButtonText}>
+            Buka Hub Praktikum (Modul 1–3)
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.sensorDemoButton}
+          activeOpacity={0.8}
+          onPress={handleOpenSensorDemo}
+          accessibilityRole="button"
+          accessibilityLabel="Buka Demo Sensor Week 7">
+          <Text style={styles.sensorDemoButtonText}>Buka Demo Sensor (Week 7)</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* ── C. Section Pilih Layanan ───────────────────────────────────────── */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -154,7 +194,19 @@ export default function HomeCustomerScreen() {
           ) : null}
         </View>
 
-        {activeCustomerOrders.length === 0 ? (
+        <RequestState
+          loading={isRefreshing && !syncError}
+          errorMessage={syncError?.message}
+          errorCode={syncError?.code}
+          staleMessage={
+            syncError && lastSyncAt
+              ? `Data terakhir: ${new Date(lastSyncAt).toLocaleString('id-ID')}`
+              : undefined
+          }
+          onRetry={() => void refresh()}
+        />
+
+        {activeCustomerOrders.length === 0 && !syncError ? (
           /* ── Empty State ─────────────────────────────────────────────────── */
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>📋</Text>
@@ -374,5 +426,46 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: ACareColors.white,
+  },
+
+  // ── Week 7: Sensor Demo Button ─────────────────────────────────────────────
+  demoButtons: {
+    gap: 10,
+  },
+  praktikumDemoButton: {
+    backgroundColor: ACareColors.primary,
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    shadowColor: ACareColors.primaryDark,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  praktikumDemoButtonText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: ACareColors.white,
+  },
+  sensorDemoButton: {
+    backgroundColor: ACareColors.white,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: ACareColors.primary,
+    shadowColor: ACareColors.slate900,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  sensorDemoButtonText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: ACareColors.primary,
   },
 });

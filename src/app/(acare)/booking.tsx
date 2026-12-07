@@ -127,7 +127,7 @@ export default function BookingScreen() {
   const insets = useSafeAreaInsets();
   const { currentUser, services, createOrder } = useACare();
   const searchParams = useLocalSearchParams<{ serviceName?: string }>();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   // ── Step State ──────────────────────────────────────────────────────────────
   const [step, setStep] = useState<BookingStep>('form');

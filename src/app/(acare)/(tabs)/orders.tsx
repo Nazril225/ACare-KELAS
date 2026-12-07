@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { ActiveOrderCard } from '@/components/acare/active-order-card';
+import { RequestState } from '@/components/acare/request-state';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 
@@ -32,7 +33,7 @@ const BOTTOM_NAV_HEIGHT = 80;
 export default function OrdersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { currentUser, orders } = useACare();
+  const { currentUser, orders, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
   const [filter, setFilter] = useState<OrderFilter>('semua');
 
   // Filter pesanan milik currentUser
@@ -142,8 +143,20 @@ export default function OrdersScreen() {
         </TouchableOpacity>
       </View>
 
+      <RequestState
+        loading={isRefreshing && !syncError}
+        errorMessage={syncError?.message}
+        errorCode={syncError?.code}
+        staleMessage={
+          syncError && lastSyncAt
+            ? `Data terakhir: ${new Date(lastSyncAt).toLocaleString('id-ID')}`
+            : undefined
+        }
+        onRetry={() => void refresh()}
+      />
+
       {/* ── Daftar Pesanan / Empty State ────────────────────────────────────── */}
-      {displayedOrders.length === 0 ? (
+      {displayedOrders.length === 0 && !syncError ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>📋</Text>
           <Text style={styles.emptyTitle}>

@@ -35,6 +35,22 @@ export function delay(ms: number = MOCK_LATENCY_MS): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export type SimulationMode = 'online' | 'offline' | 'server-error';
+
+let simulationMode: SimulationMode = 'online';
+
+export function getSimulationMode(): SimulationMode {
+  return simulationMode;
+}
+
+export function setSimulationMode(mode: SimulationMode): void {
+  simulationMode = mode;
+}
+
+export function resetSimulationMode(): void {
+  simulationMode = 'online';
+}
+
 interface MockState {
   services: ServiceDTO[];
   customers: CustomerDTO[];
@@ -42,6 +58,8 @@ interface MockState {
   orders: OrderDTO[];
   /** Nomor urut terakhir yang dipakai untuk ID pesanan. */
   orderSeq: number;
+  /** Nomor urut terakhir yang dipakai untuk ID pelanggan. */
+  customerSeq: number;
 }
 
 /** Ambil nomor urut terbesar dari ID pesanan berformat "AC-YYYY-NNN". */
@@ -54,15 +72,27 @@ function computeOrderSeq(orders: OrderDTO[]): number {
   }, 0);
 }
 
+/** Ambil nomor urut terbesar dari ID pelanggan berformat "cust-N". */
+function computeCustomerSeq(customers: CustomerDTO[]): number {
+  return customers.reduce((max, customer) => {
+    const match = /^cust-(\d+)$/.exec(customer.id);
+    if (!match) return max;
+    const num = Number.parseInt(match[1], 10);
+    return Number.isFinite(num) && num > max ? num : max;
+  }, 0);
+}
+
 /** Buat state awal dari konstanta seed (konversi model → DTO). */
 function seed(): MockState {
   const orders = INITIAL_ORDERS.map(toOrderDTO);
+  const customers = INITIAL_CUSTOMERS.map(toCustomerDTO);
   return {
     services: SERVICES_DATA.map(toServiceDTO),
-    customers: INITIAL_CUSTOMERS.map(toCustomerDTO),
+    customers,
     technicians: TECHNICIANS_DATA.map(toTechnicianDTO),
     orders,
     orderSeq: computeOrderSeq(orders),
+    customerSeq: computeCustomerSeq(customers),
   };
 }
 
@@ -87,4 +117,22 @@ export function nextOrderId(): string {
   state.orderSeq += 1;
   const year = new Date().getFullYear();
   return `AC-${year}-${String(state.orderSeq).padStart(3, '0')}`;
+}
+
+/**
+ * Hasilkan ID pelanggan unik berikutnya, format "cust-N".
+ * Berbasis nomor urut agar tidak bentrok dengan pelanggan seed (cust-1..).
+ */
+export function nextCustomerId(): string {
+  state.customerSeq += 1;
+  return `cust-${state.customerSeq}`;
+}
+
+/**
+ * Tambahkan pelanggan baru ke state mock (dipakai alur registrasi).
+ * Mengembalikan salinan DTO agar pemanggil tidak memegang referensi state.
+ */
+export function addCustomer(customer: CustomerDTO): CustomerDTO {
+  state.customers = [...state.customers, { ...customer }];
+  return { ...customer };
 }

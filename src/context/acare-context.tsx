@@ -53,11 +53,18 @@ import { DEMO_MODE, DEMO_TECHNICIAN_ID } from '@/constants/auth-demo';
 import { acareService } from '@/services/acare-service';
 import { ApiErrorCode, ApiResult, apiFailure } from '@/services/api-types';
 import { authService } from '@/services/auth-service';
+import {
+  getSimulationMode,
+  resetSimulationMode,
+  setSimulationMode as applySimulationMode,
+  SimulationMode,
+} from '@/services/mock/acare-mock-db';
 import { saveSession } from '@/services/session-storage';
 import {
   AuthCredentials,
   AuthSession,
   AuthStatus,
+  RegisterInput,
 } from '@/types/auth';
 import {
   BookingFormData,
@@ -110,6 +117,11 @@ export type LoginResult =
   | { ok: true; message?: undefined; persisted: boolean }
   | { ok: false; message: string; persisted?: undefined };
 
+/** Hasil registrasi bagi UI (tanpa membuat sesi). */
+export type RegisterResult =
+  | { ok: true; message?: undefined }
+  | { ok: false; message: string };
+
 interface ACareContextType {
   // ── Autentikasi (Fase 5A — simulasi lokal, BUKAN keamanan produksi) ────────
   /**
@@ -143,6 +155,13 @@ interface ACareContextType {
    */
   login: (credentials: AuthCredentials) => Promise<LoginResult>;
   /**
+   * Registrasi pelanggan baru (simulasi lokal, in-memory).
+   * Role SELALU `customer`. Sukses TIDAK membuat sesi — layar register
+   * mengarahkan pengguna kembali ke login. `customers` konteks ikut bertambah
+   * agar profil akun baru dapat di-resolve dan tampil di daftar pelanggan.
+   */
+  register: (input: RegisterInput) => Promise<RegisterResult>;
+  /**
    * Logout: hapus sesi tersimpan + reset state autentikasi & pratinjau demo.
    */
   logout: () => Promise<void>;
@@ -152,6 +171,12 @@ interface ACareContextType {
    * `DEMO_TECHNICIAN_ID` (keputusan Fase 5A).
    */
   setDemoViewRole: (role: UserRole | null) => void;
+
+  // ── Simulasi jaringan (Week 6) ─────────────────────────────────────────────
+  /** Mode simulasi kegagalan jaringan untuk demo. */
+  simulationMode: SimulationMode;
+  /** Ubah mode simulasi (hanya berpengaruh saat demoMode aktif). */
+  setSimulationMode: (mode: SimulationMode) => void;
 
   // ── Profil Efektif ──────────────────────────────────────────────────────────
   /**
@@ -251,6 +276,12 @@ interface ACareContextType {
   syncError: ACareError | null;
   /** Bersihkan `syncError` (mis. setelah banner peringatan ditutup). */
   clearSyncError: () => void;
+  /** Sedang melakukan refresh/sinkronisasi data. */
+  isRefreshing: boolean;
+  /** Waktu terakhir sukses refresh (ISO string) untuk indikator stale. */
+  lastSyncAt: string | null;
+  /** Refresh data secara manual (dapat dipakai untuk retry). */
+  refresh: () => Promise<void>;
 
   // ── Statistik Admin ──────────────────────────────────────────────────────────
   /** Statistik ringkasan untuk dashboard admin. */
@@ -283,6 +314,9 @@ export function ACareProvider({ children }: ACareProviderProps) {
   const [demoViewRole, setDemoViewRoleState] = useState<UserRole | null>(null);
   // Identitas teknisi pratinjau (keputusan Fase 5A: selalu tech-1).
   const [demoViewTechnicianId, setDemoViewTechnicianId] = useState<string | null>(null);
+  const [simulationModeState, setSimulationModeState] = useState<SimulationMode>(getSimulationMode());
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
 
   // Pulihkan sesi tersimpan saat startup (SecureStore native / memori web).
   useEffect(() => {
@@ -324,6 +358,8 @@ export function ACareProvider({ children }: ACareProviderProps) {
     setAuthStatus('unauthenticated');
     setDemoViewRoleState(null);
     setDemoViewTechnicianId(null);
+    resetSimulationMode();
+    setSimulationModeState(getSimulationMode());
   }, []);
 
   const setDemoViewRole = useCallback((nextRole: UserRole | null) => {
@@ -333,13 +369,43 @@ export function ACareProvider({ children }: ACareProviderProps) {
     setDemoViewTechnicianId(nextRole === 'technician' ? DEMO_TECHNICIAN_ID : null);
   }, []);
 
+  const setSimulationMode = useCallback((mode: SimulationMode) => {
+    applySimulationMode(mode);
+    setSimulationModeState(getSimulationMode());
+  }, []);
+
   // Pesanan & teknisi: seed awal langsung tampil, lalu direkonsiliasi service.
   const [orders, setOrders] = useState<Order[]>(INITIAL_ORDERS);
   const [technicians, setTechnicians] = useState<Technician[]>(TECHNICIANS_DATA);
 
   // Data master statis (tidak termasuk cakupan operasi Fase 2).
   const services: ServiceItem[] = SERVICES_DATA;
-  const customers: CustomerUser[] = INITIAL_CUSTOMERS;
+  // Pelanggan = state agar pelanggan hasil registrasi ikut tampil & resolve.
+  const [customers, setCustomers] = useState<CustomerUser[]>(INITIAL_CUSTOMERS);
+
+  const register = useCallback(
+    async (input: RegisterInput): Promise<RegisterResult> => {
+      const result = await authService.register(input);
+      if (!result.ok) {
+        return { ok: false, message: result.error.message };
+      }
+      // Tambahkan profil pelanggan ke state agar login berikutnya resolve ke
+      // profil yang benar (bukan fallback cust-1) dan tampil di daftar pelanggan.
+      const user = result.data;
+      const newCustomer: CustomerUser = {
+        id: user.refId ?? user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone ?? '',
+        address: user.address ?? '',
+      };
+      setCustomers((prev) =>
+        prev.some((c) => c.id === newCustomer.id) ? prev : [...prev, newCustomer]
+      );
+      return { ok: true };
+    },
+    []
+  );
 
   // Peran efektif & turunan autentikasi.
   const sessionRole: UserRole | null = session?.role ?? null;
@@ -394,6 +460,9 @@ export function ACareProvider({ children }: ACareProviderProps) {
   const refreshFromService = useCallback(async () => {
     const seq = syncSeqRef.current + 1;
     syncSeqRef.current = seq;
+    if (mountedRef.current) {
+      setIsRefreshing(true);
+    }
 
     let ordersResult: ApiResult<Order[]>;
     let techniciansResult: ApiResult<Technician[]>;
@@ -406,17 +475,24 @@ export function ACareProvider({ children }: ACareProviderProps) {
       // Jangan biarkan rejection menjadi unhandled promise.
       if (mountedRef.current && seq === syncSeqRef.current) {
         setSyncError({ source: 'sync', message: toErrorMessage(error) });
+        setIsRefreshing(false);
       }
       return;
     }
 
     // Abaikan respons basi: mutasi/refetch yang lebih baru sudah dimulai.
-    if (!mountedRef.current || seq !== syncSeqRef.current) return;
+    if (!mountedRef.current || seq !== syncSeqRef.current) {
+      if (mountedRef.current && seq !== syncSeqRef.current) {
+        // Jika ada seq lebih baru, jangan ubah isRefreshing yang dimiliki yang lebih baru
+      }
+      return;
+    }
 
     let pendingSyncError: ACareError | null = null;
 
     if (ordersResult.ok) {
       setOrders(reconcileOrders(ordersResult.data));
+      setLastSyncAt(new Date().toISOString());
     } else {
       // Refetch gagal: pertahankan data terbaru, jangan menimpa/menghapusnya.
       pendingSyncError = {
@@ -428,6 +504,9 @@ export function ACareProvider({ children }: ACareProviderProps) {
 
     if (techniciansResult.ok) {
       setTechnicians(techniciansResult.data);
+      if (!pendingSyncError && ordersResult.ok) {
+        setLastSyncAt((prev) => prev ?? new Date().toISOString());
+      }
     } else if (!pendingSyncError) {
       pendingSyncError = {
         source: 'sync',
@@ -438,7 +517,14 @@ export function ACareProvider({ children }: ACareProviderProps) {
 
     // Sinkronisasi berikutnya yang sukses (null) membersihkan peringatan lama.
     setSyncError(pendingSyncError);
+    if (mountedRef.current && seq === syncSeqRef.current) {
+      setIsRefreshing(false);
+    }
   }, []);
+
+  const refresh = useCallback(async () => {
+    await refreshFromService();
+  }, [refreshFromService]);
 
   // Sinkronisasi awal: seed sudah tampil, refetch menyelaraskan dengan server.
   // Sinkronisasi eksternal yang disengaja pada mount diperbolehkan; penonaktifan
@@ -605,8 +691,11 @@ export function ACareProvider({ children }: ACareProviderProps) {
       isDemoPreviewing,
       role,
       login,
+      register,
       logout,
       setDemoViewRole,
+      simulationMode: simulationModeState,
+      setSimulationMode,
       currentUser,
       currentTechnician,
       services,
@@ -624,6 +713,9 @@ export function ACareProvider({ children }: ACareProviderProps) {
       clearLastError,
       syncError,
       clearSyncError,
+      isRefreshing,
+      lastSyncAt,
+      refresh,
       stats,
     }),
     [
@@ -634,8 +726,11 @@ export function ACareProvider({ children }: ACareProviderProps) {
       isDemoPreviewing,
       role,
       login,
+      register,
       logout,
       setDemoViewRole,
+      simulationModeState,
+      setSimulationMode,
       currentUser,
       currentTechnician,
       services,
@@ -653,6 +748,9 @@ export function ACareProvider({ children }: ACareProviderProps) {
       clearLastError,
       syncError,
       clearSyncError,
+      isRefreshing,
+      lastSyncAt,
+      refresh,
       stats,
     ]
   );

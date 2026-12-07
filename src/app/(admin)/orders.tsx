@@ -31,6 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { AdminOrderCard } from '@/components/admin/admin-order-card';
+import { RequestState } from '@/components/acare/request-state';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 import { Order } from '@/types/acare';
@@ -40,7 +41,7 @@ type StatusFilterKey = 'semua' | 'menunggu' | 'berjalan' | 'selesai' | 'dibatalk
 export default function AdminOrdersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { orders } = useACare();
+  const { orders, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeFilter, setActiveFilter] = useState<StatusFilterKey>('semua');
@@ -263,8 +264,20 @@ export default function AdminOrdersScreen() {
         )}
       </View>
 
+      <RequestState
+        loading={isRefreshing && !syncError}
+        errorMessage={syncError?.message}
+        errorCode={syncError?.code}
+        staleMessage={
+          syncError && lastSyncAt
+            ? `Data terakhir: ${new Date(lastSyncAt).toLocaleString('id-ID')}`
+            : undefined
+        }
+        onRetry={() => void refresh()}
+      />
+
       {/* ── Order List / Empty State ────────────────────────────────────────── */}
-      {filteredOrders.length === 0 ? (
+      {filteredOrders.length === 0 && !syncError ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>📋</Text>
           <Text style={styles.emptyTitle}>Tidak ada pesanan</Text>

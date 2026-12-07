@@ -83,8 +83,15 @@ export default function TechnicianOrderDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
-  const { orders, currentTechnician, updateOrderStatus, syncError, clearSyncError } =
-    useACare();
+  const {
+    orders,
+    currentTechnician,
+    updateOrderStatus,
+    syncError,
+    clearSyncError,
+    refresh,
+    isRefreshing,
+  } = useACare();
 
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isErrorFeedback, setIsErrorFeedback] = useState(false);
@@ -266,6 +273,15 @@ export default function TechnicianOrderDetailScreen() {
             <Text style={[styles.feedbackText, styles.syncBannerText]}>
               {syncError.message}
             </Text>
+            <TouchableOpacity
+              onPress={() => void refresh()}
+              disabled={isRefreshing}
+              accessibilityRole="button"
+              accessibilityLabel="Coba muat ulang data">
+              <Text style={styles.syncBannerClose}>
+                {isRefreshing ? 'Memuat...' : 'Coba Lagi'}
+              </Text>
+            </TouchableOpacity>
             <TouchableOpacity
               onPress={clearSyncError}
               accessibilityRole="button"

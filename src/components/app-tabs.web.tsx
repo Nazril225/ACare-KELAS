@@ -3,7 +3,6 @@ import {
   TabList,
   TabTrigger,
   TabSlot,
-  TabTriggerSlotProps,
   TabListProps,
 } from 'expo-router/ui';
 import { Pressable, View, StyleSheet, Text } from 'react-native';
@@ -37,9 +36,15 @@ export default function AppTabs() {
   );
 }
 
-export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+export function TabButton({ children, isFocused, ...props }: any) {
   return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
+    <Pressable
+      {...props}
+      style={(state: any) => {
+        const pressed = state.pressed ? styles.pressed : null;
+        const base = typeof props.style === 'function' ? props.style(state) : props.style;
+        return [base, pressed];
+      }}>
       <ThemedView
         type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
         style={styles.tabButtonView}>

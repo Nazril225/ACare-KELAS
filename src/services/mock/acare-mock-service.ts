@@ -21,7 +21,7 @@ import {
   TechnicianDTO,
 } from '../acare-dto';
 import { PAYMENT_METHODS, SERVICE_TYPES } from '../acare-mapper';
-import { db, delay, nextOrderId } from './acare-mock-db';
+import { db, delay, getSimulationMode, nextOrderId } from './acare-mock-db';
 
 // ─── Helper ──────────────────────────────────────────────────────────────────
 
@@ -34,6 +34,19 @@ function nowTimestamp(): string {
   const hh = String(now.getHours()).padStart(2, '0');
   const min = String(now.getMinutes()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+}
+
+async function maybeSimulateFailure(): Promise<ApiResult<never> | null> {
+  const mode = getSimulationMode();
+  if (mode === 'online') return null;
+  await delay();
+  if (mode === 'offline') {
+    return apiFailure('NETWORK_ERROR', 'Tidak ada koneksi jaringan.', 0);
+  }
+  if (mode === 'server-error') {
+    return apiFailure('SERVER_ERROR', 'Terjadi kesalahan pada server.', 500);
+  }
+  return null;
 }
 
 /**
@@ -86,11 +99,15 @@ function validateCreate(input: CreateOrderDTO): string | null {
 
 export const mockServices = {
   async list(): Promise<ApiResult<ServiceDTO[]>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<ServiceDTO[]>;
     await delay();
     return apiSuccess(db().services.map((s) => ({ ...s })));
   },
 
   async getById(id: string): Promise<ApiResult<ServiceDTO>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<ServiceDTO>;
     await delay();
     const found = db().services.find((s) => s.id === id);
     if (!found) {
@@ -104,11 +121,15 @@ export const mockServices = {
 
 export const mockCustomers = {
   async list(): Promise<ApiResult<CustomerDTO[]>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<CustomerDTO[]>;
     await delay();
     return apiSuccess(db().customers.map((c) => ({ ...c })));
   },
 
   async getById(id: string): Promise<ApiResult<CustomerDTO>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<CustomerDTO>;
     await delay();
     const found = db().customers.find((c) => c.id === id);
     if (!found) {
@@ -122,11 +143,15 @@ export const mockCustomers = {
 
 export const mockTechnicians = {
   async list(): Promise<ApiResult<TechnicianDTO[]>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<TechnicianDTO[]>;
     await delay();
     return apiSuccess(db().technicians.map((t) => ({ ...t })));
   },
 
   async getById(id: string): Promise<ApiResult<TechnicianDTO>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<TechnicianDTO>;
     await delay();
     const found = db().technicians.find((t) => t.id === id);
     if (!found) {
@@ -140,11 +165,15 @@ export const mockTechnicians = {
 
 export const mockOrders = {
   async list(): Promise<ApiResult<OrderDTO[]>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<OrderDTO[]>;
     await delay();
     return apiSuccess(db().orders.map((o) => ({ ...o })));
   },
 
   async getById(id: string): Promise<ApiResult<OrderDTO>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<OrderDTO>;
     await delay();
     const found = db().orders.find((o) => o.id === id);
     if (!found) {
@@ -154,6 +183,8 @@ export const mockOrders = {
   },
 
   async create(input: CreateOrderDTO): Promise<ApiResult<OrderDTO>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<OrderDTO>;
     await delay();
 
     const problem = validateCreate(input);
@@ -190,6 +221,8 @@ export const mockOrders = {
     status: OrderStatus,
     notes?: string
   ): Promise<ApiResult<OrderDTO>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<OrderDTO>;
     await delay();
 
     const state = db();
@@ -228,6 +261,8 @@ export const mockOrders = {
     id: string,
     technicianId: string
   ): Promise<ApiResult<OrderDTO>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<OrderDTO>;
     await delay();
 
     const state = db();
@@ -261,6 +296,8 @@ export const mockOrders = {
   },
 
   async cancel(id: string, reason?: string): Promise<ApiResult<OrderDTO>> {
+    const fail = await maybeSimulateFailure();
+    if (fail) return fail as ApiResult<OrderDTO>;
     await delay();
 
     const state = db();

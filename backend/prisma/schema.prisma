@@ -1,0 +1,227 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CUSTOMER   @map("customer")
+  ADMIN      @map("admin")
+  TECHNICIAN @map("technician")
+}
+
+enum OrderStatus {
+  AWAITING_CONFIRMATION @map("awaiting_confirmation")
+  CONFIRMED             @map("confirmed")
+  TECHNICIAN_EN_ROUTE   @map("technician_en_route")
+  IN_PROGRESS           @map("in_progress")
+  COMPLETED             @map("completed")
+  CANCELLED             @map("cancelled")
+}
+
+enum PaymentStatus {
+  UNPAID @map("unpaid")
+  PAID   @map("paid")
+}
+
+enum PaymentMethod {
+  CASH_TO_TECHNICIAN @map("cash_to_technician")
+  BANK_TRANSFER      @map("bank_transfer")
+  QRIS               @map("qris")
+}
+
+enum TechnicianAvailability {
+  AVAILABLE @map("available")
+  BUSY      @map("busy")
+  OFF       @map("off")
+}
+
+enum ServiceType {
+  CUCI_AC           @map("Cuci AC")
+  SERVIS_AC         @map("Servis AC")
+  ISI_FREON         @map("Isi Freon")
+  PERBAIKAN_AC      @map("Perbaikan AC")
+  BONGKAR_PASANG_AC @map("Bongkar/Pasang AC")
+}
+
+enum EventType {
+  CREATED
+  STATUS_CHANGED
+  TECHNICIAN_ASSIGNED
+  CANCELLED
+  PAID
+}
+
+enum PaymentAttemptStatus {
+  PENDING   @map("pending")
+  SUCCEEDED @map("succeeded")
+  FAILED    @map("failed")
+}
+
+model User {
+  id              String          @id
+  email           String          @unique
+  passwordHash    String          @map("password_hash")
+  role            Role
+  fullName        String          @map("full_name")
+  createdAt       DateTime        @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @map("updated_at") @db.Timestamptz(3)
+
+  customer        Customer?
+  technician      Technician?
+  orderEvents     OrderEvent[]
+  refreshSessions RefreshSession[]
+
+  @@map("users")
+}
+
+model Customer {
+  id        String   @id
+  userId    String?  @unique @map("user_id")
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fullName  String   @map("full_name")
+  email     String
+  phone     String
+  address   String
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @map("updated_at") @db.Timestamptz(3)
+
+  orders Order[]
+
+  @@map("customers")
+}
+
+model Technician {
+  id             String                  @id
+  userId         String?                 @unique @map("user_id")
+  user           User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fullName       String                  @map("full_name")
+  phone          String
+  rating         Decimal                 @db.Decimal(3, 2)
+  completedJobs  Int                     @map("completed_jobs")
+  specialization String?
+  availability   TechnicianAvailability
+  createdAt      DateTime                @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime                @map("updated_at") @db.Timestamptz(3)
+
+  assignedOrders Order[] @relation("AssignedTechnicianOrders")
+
+  @@map("technicians")
+}
+
+model Service {
+  id              String      @id
+  name            ServiceType @unique
+  shortDesc       String      @map("short_desc")
+  fullDesc        String      @map("full_desc")
+  price           Decimal     @db.Decimal(12, 2)
+  durationMinutes Int         @map("duration_minutes")
+  badge           String?
+  icon            String?
+  orders          Order[]
+
+  @@map("services")
+}
+
+model Order {
+  id           String   @id
+  customerId   String   @map("customer_id")
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  serviceId    String   @map("service_id")
+  service      Service  @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  technicianId String?     @map("technician_id")
+  technician   Technician? @relation("AssignedTechnicianOrders", fields: [technicianId], references: [id], onDelete: SetNull)
+
+  customerName  String        @map("customer_name")
+  customerPhone String        @map("customer_phone")
+  serviceType   ServiceType   @map("service_type")
+  price         Decimal       @db.Decimal(12, 2)
+  serviceDate   DateTime      @map("service_date") @db.Date
+  serviceTime   String        @map("service_time") @db.VarChar(5)
+  address       String
+  addressNote   String?       @map("address_note")
+  complaints    String
+  status        OrderStatus
+  paymentMethod PaymentMethod @map("payment_method")
+  paymentStatus PaymentStatus @map("payment_status")
+
+  technicianSnapshotId     String?                  @map("technician_snapshot_id")
+  technicianName           String?                  @map("technician_name")
+  technicianRating         Decimal?                 @map("technician_rating") @db.Decimal(3, 2)
+  technicianSpecialization String?                  @map("technician_specialization")
+  technicianAvailability   TechnicianAvailability?  @map("technician_availability")
+  technicianNotes          String?                  @map("technician_notes")
+
+  paidAt            DateTime? @map("paid_at") @db.Timestamptz(3)
+  cancelledAt       DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason String?  @map("cancellation_reason")
+  acUnitsCount      Int       @map("ac_units_count")
+  createdAt         DateTime  @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @map("updated_at") @db.Timestamptz(3)
+
+  events          OrderEvent[]
+  paymentAttempts PaymentAttempt[]
+
+  @@index([customerId, createdAt])
+  @@index([technicianId, status])
+  @@map("orders")
+}
+
+model OrderEvent {
+  id          String       @id @default(cuid())
+  orderId     String       @map("order_id")
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorUserId String?      @map("actor_user_id")
+  actorUser   User?        @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  eventType   EventType    @map("event_type")
+  fromStatus  OrderStatus? @map("from_status")
+  toStatus    OrderStatus? @map("to_status")
+  notes       String?
+  metadata    Json?
+  createdAt   DateTime     @map("created_at") @db.Timestamptz(3)
+
+  @@index([orderId, createdAt])
+  @@map("order_events")
+}
+
+model PaymentAttempt {
+  id             String                @id @default(cuid())
+  orderId        String                @map("order_id")
+  order          Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  idempotencyKey String                @map("idempotency_key")
+  reference      String?               @unique
+  amount         Decimal               @db.Decimal(12, 2)
+  method         PaymentMethod
+  status         PaymentAttemptStatus
+  createdAt      DateTime              @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime              @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([orderId, idempotencyKey])
+  @@index([orderId, createdAt])
+  @@map("payment_attempts")
+}
+
+model RefreshSession {
+  id           String          @id @default(cuid())
+  familyId     String          @map("family_id")
+  userId       String          @map("user_id")
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId     String          @map("device_id")
+  tokenHash    String          @unique @map("token_hash")
+  issuedAt     DateTime        @map("issued_at") @db.Timestamptz(3)
+  expiresAt    DateTime        @map("expires_at") @db.Timestamptz(3)
+  rotatedAt    DateTime?       @map("rotated_at") @db.Timestamptz(3)
+  revokedAt    DateTime?       @map("revoked_at") @db.Timestamptz(3)
+  replacedById String?         @map("replaced_by_id")
+  replacedBy   RefreshSession? @relation("SessionRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replacedSessions RefreshSession[] @relation("SessionRotation")
+  createdAt    DateTime        @map("created_at") @db.Timestamptz(3)
+
+  @@index([familyId, deviceId])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}

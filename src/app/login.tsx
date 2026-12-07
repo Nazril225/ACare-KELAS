@@ -14,7 +14,8 @@
  *    pada layout root otomatis memindahkan ke area peran sesi.
  */
 
-import React, { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -28,8 +29,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ACareColors } from '@/constants/theme';
 import { DEMO_ACCOUNT_RECORDS } from '@/constants/auth-demo';
+import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 import { UserRole } from '@/types/acare';
 
@@ -43,13 +44,22 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginScreen() {
   const { login } = useACare();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ email?: string; registered?: string }>();
   const insets = useSafeAreaInsets();
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(
+    typeof params.email === 'string' ? params.email : ''
+  );
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [persistWarning, setPersistWarning] = useState(false);
+
+  const registrationSuccess =
+    params.registered === '1'
+      ? 'Akun berhasil dibuat. Silakan masuk dengan akun Anda.'
+      : null;
 
   async function handleSubmit() {
     if (submitting) return;
@@ -133,6 +143,9 @@ export default function LoginScreen() {
             accessibilityLabel="Kata sandi"
           />
 
+          {registrationSuccess ? (
+            <Text style={styles.successText}>{registrationSuccess}</Text>
+          ) : null}
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
           {persistWarning ? (
             <Text style={styles.warningText}>
@@ -181,6 +194,18 @@ export default function LoginScreen() {
             isi otomatis dengan memilih akun di atas
           </Text>
         </View>
+
+        <TouchableOpacity
+          style={styles.registerLink}
+          activeOpacity={0.7}
+          onPress={() => router.push('/register')}
+          disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Daftar akun baru">
+          <Text style={styles.registerLinkText}>
+            Belum punya akun? Daftar sekarang
+          </Text>
+        </TouchableOpacity>
 
         <Text style={styles.footnote}>
           Mode demo — autentikasi lokal simulasi untuk kuliah, bukan keamanan
@@ -248,6 +273,11 @@ const styles = StyleSheet.create({
     color: '#B91C1C',
     lineHeight: 17,
   },
+  successText: {
+    fontSize: 12,
+    color: '#047857',
+    lineHeight: 17,
+  },
   warningText: {
     fontSize: 12,
     color: '#92400E',
@@ -312,5 +342,13 @@ const styles = StyleSheet.create({
     color: ACareColors.slate400,
     lineHeight: 16,
     textAlign: 'center',
+  },
+  registerLink: {
+    alignSelf: 'center',
+  },
+  registerLinkText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: ACareColors.primary,
   },
 });

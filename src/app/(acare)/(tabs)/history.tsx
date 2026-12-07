@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { ActiveOrderCard } from '@/components/acare/active-order-card';
+import { RequestState } from '@/components/acare/request-state';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 import { Order } from '@/types/acare';
@@ -34,7 +35,7 @@ const BOTTOM_NAV_HEIGHT = 80;
 export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { currentUser, historyCustomerOrders } = useACare();
+  const { currentUser, historyCustomerOrders, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
   const [filter, setFilter] = useState<HistoryFilter>('semua');
 
   // Filter pesanan riwayat
@@ -139,8 +140,20 @@ export default function HistoryScreen() {
         </TouchableOpacity>
       </View>
 
+      <RequestState
+        loading={isRefreshing && !syncError}
+        errorMessage={syncError?.message}
+        errorCode={syncError?.code}
+        staleMessage={
+          syncError && lastSyncAt
+            ? `Data terakhir: ${new Date(lastSyncAt).toLocaleString('id-ID')}`
+            : undefined
+        }
+        onRetry={() => void refresh()}
+      />
+
       {/* ── Daftar Riwayat / Empty State ────────────────────────────────────── */}
-      {displayedOrders.length === 0 ? (
+      {displayedOrders.length === 0 && !syncError ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>🕐</Text>
           <Text style={styles.emptyTitle}>

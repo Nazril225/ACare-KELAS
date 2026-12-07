@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
 import { TechnicianCard } from '@/components/admin/technician-card';
+import { RequestState } from '@/components/acare/request-state';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 import { Technician, TechnicianStatus } from '@/types/acare';
@@ -39,7 +40,7 @@ type StatusFilterKey = 'semua' | TechnicianStatus;
 export default function AdminTechniciansScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { technicians, orders } = useACare();
+  const { technicians, orders, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeFilter, setActiveFilter] = useState<StatusFilterKey>('semua');
@@ -244,8 +245,20 @@ export default function AdminTechniciansScreen() {
         )}
       </View>
 
+      <RequestState
+        loading={isRefreshing && !syncError}
+        errorMessage={syncError?.message}
+        errorCode={syncError?.code}
+        staleMessage={
+          syncError && lastSyncAt
+            ? `Data terakhir: ${new Date(lastSyncAt).toLocaleString('id-ID')}`
+            : undefined
+        }
+        onRetry={() => void refresh()}
+      />
+
       {/* ── Technicians List / Empty State ──────────────────────────────────── */}
-      {filteredTechnicians.length === 0 ? (
+      {filteredTechnicians.length === 0 && !syncError ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>👷</Text>
           <Text style={styles.emptyTitle}>Tidak ada teknisi</Text>

@@ -29,6 +29,7 @@ import { useRouter } from 'expo-router';
 
 import { AdminOrderCard } from '@/components/admin/admin-order-card';
 import { AdminStatCard } from '@/components/admin/admin-stat-card';
+import { RequestState } from '@/components/acare/request-state';
 import { AccountMenuButton } from '@/components/account-menu-button';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
@@ -37,7 +38,7 @@ import { Order } from '@/types/acare';
 export default function AdminDashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { orders, services, technicians, customers, stats } = useACare();
+  const { orders, services, technicians, customers, stats, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
 
   // ── Hitung Metrik Statistik ─────────────────────────────────────────────────
   const totalOrders = orders.length;
@@ -252,6 +253,18 @@ export default function AdminDashboardScreen() {
         </View>
       </View>
 
+      <RequestState
+        loading={isRefreshing && !syncError}
+        errorMessage={syncError?.message}
+        errorCode={syncError?.code}
+        staleMessage={
+          syncError && lastSyncAt
+            ? `Data terakhir: ${new Date(lastSyncAt).toLocaleString('id-ID')}`
+            : undefined
+        }
+        onRetry={() => void refresh()}
+      />
+
       {/* ── Section: Pesanan Terbaru ───────────────────────────────────────── */}
       <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
@@ -271,7 +284,7 @@ export default function AdminDashboardScreen() {
           </TouchableOpacity>
         </View>
 
-        {orders.length === 0 ? (
+        {orders.length === 0 && !syncError ? (
           /* Empty State */
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>📋</Text>

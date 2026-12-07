@@ -47,6 +47,24 @@ export interface AuthCredentials {
 }
 
 /**
+ * Kredensial input registrasi pelanggan (simulasi lokal).
+ *
+ * PENTING — tidak ada field `role` di sini: akun baru SELALU berperan
+ * `customer`. Pendaftaran mandiri tidak boleh memberikan hak admin/teknisi.
+ */
+export interface RegisterInput {
+  name: string;
+  email: string;
+  password: string;
+  /** Konfirmasi kata sandi; wajib sama dengan `password`. */
+  confirmPassword: string;
+  /** Opsional; default string kosong. */
+  phone?: string;
+  /** Opsional; default string kosong. */
+  address?: string;
+}
+
+/**
  * Sesi autentikasi lokal.
  * Yang dipersistenkan (SecureStore native / in-memory web) hanya objek ini —
  * tidak ada password atau hash di dalamnya.

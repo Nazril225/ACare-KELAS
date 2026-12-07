@@ -1,0 +1,1224 @@
+openapi: 3.0.3
+info:
+  title: ACare API
+  version: 1.0.0
+  description: |
+    Kontrak API ACare v1 — disetujui sebagai sumber otoritatif pengembangan
+    backend (NestJS + TypeScript, PostgreSQL + Prisma) dan integrasi mobile.
+
+    Keputusan yang dikodifikasikan dalam kontrak ini:
+    - Roadmap & transpor: REST, base path `/api/v1`.
+    - Autentikasi: access token JWT (Bearer) berlaku 15 menit; refresh token
+      berlaku ABSOLUT 7 hari sejak login, dirotasi pada tiap refresh, disimpan
+      sebagai hash SHA-256 di server, dan reuse refresh token mencabut seluruh
+      rantai sesi perangkat terkait (family_id + device_id). TIDAK memakai
+      blacklist access token: logout mencabut rantai refresh, sedangkan access
+      token yang sudah diterbitkan tetap berlaku sampai kedaluwarsa (maks. 15
+      menit).
+    - Enum: nilai "status mesin" memakai bahasa Inggris (mis. OrderStatus);
+      label bahasa Indonesia sepenuhnya tanggung jawab lapisan UI/mapper.
+    - Timestamp audit (`created_at`, `updated_at`) wajib UTC ISO-8601 berakhiran
+      `Z`. `service_date` berformat `YYYY-MM-DD`; `service_time` berformat
+      `HH:mm` — tanpa suffix zona; label `WIB` hanya untuk tampilan UI.
+    - Field audit opsional pada OrderDTO (`paid_at`, `cancelled_at`,
+      `cancellation_reason`) dihilangkan dari JSON bila tidak berlaku; `null`
+      tidak digunakan untuk field tersebut.
+    - Harga pesanan SELALU dihitung server dari katalog layanan × jumlah unit;
+      harga dari klien TIDAK dipercaya (tidak ada field `price` pada create).
+    - Pembayaran hanya ditandai lunas oleh admin melalui
+      `POST /orders/{id}/payment` pada pesanan berstatus `completed`;
+      pengulangan mengembalikan `200 OK` tanpa efek maupun audit duplikat.
+    - Pembatalan (H1): customer hanya pesanan miliknya pada status
+      `awaiting_confirmation`/`confirmed` (milik customer lain → `404`; status
+      lain termasuk terminal → `409`); technician → `403`; admin hanya pada status
+      non-terminal (`awaiting_confirmation`/`confirmed`/`technician_en_route`/
+      `in_progress`) dengan `reason` wajib (hilang/kosong/whitespace → `422`);
+      `reason` customer opsional (bila dikirim harus bermakna). Urutan evaluasi:
+      401 → 403 → 404 → 409 → 422 (status diperiksa sebelum validasi `reason`).
+      Pembatalan mengisi `cancelled_at` + `cancellation_reason` (dihilangkan bila
+      tidak berlaku, tanpa `null`), melepas penugasan teknisi aktif, dan
+      menghitung ulang `availability` tanpa menimpa `off`.
+    - Pagination: respons daftar berupa array mentah + header `X-Total-Count`;
+      `limit` default 50 (maks. 100), `offset` mulai 0.
+    - Otorisasi mengikuti matriks peran (customer/admin/technician) pada tiap
+      endpoint; otorisasi server WAJIB tetap diterapkan terlepas dari filter.
+    - Privasi: nomor telepon teknisi TIDAK pernah muncul pada respons yang dapat
+      diakses customer (`TechnicianPublicDTO` tanpa `phone`).
+    - Envelope error konsisten: `{ "error": { "code", "message" } }` dengan kode
+      401/403/404/409/422 yang berbeda; pesan tidak boleh membocorkan data
+      sensitif (mis. akun yang valid vs tidak).
+
+    Konvensi lain:
+    - API TIDAK membedakan 400; validasi bentuk/payload memakai `422`.
+    - Kode `500 SERVER_ERROR` dipakai untuk kegagalan tak terduga.
+    - `NETWORK_ERROR`/`TIMEOUT` adalah konsep sisi klien (tanpa respons HTTP)
+      dan tidak dikirim oleh server.
+
+servers:
+  - url: /api/v1
+    description: Base path kontrak ACare v1
+
+tags:
+  - name: Auth
+    description: Autentikasi dan pengelolaan sesi (login, refresh, me, logout).
+  - name: Services
+    description: Katalog layanan AC.
+  - name: Customers
+    description: Data master pelanggan (admin).
+  - name: Technicians
+    description: Data master teknisi (publik vs admin).
+  - name: Orders
+    description: Siklus hidup pesanan, penugasan, pembatalan, dan pembayaran.
+
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Masuk dengan kredensial.
+      description: |
+        Verifikasi kredensial dilakukan server. Berhasil → pasangan token
+        (access JWT 15 menit + refresh 7 hari) beserta profil user.
+        Kredensial salah → `401` dengan pesan generik (tanpa membocorkan akun).
+      security: []
+      operationId: authLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login berhasil. Access token berlaku 15 menit (expires_in=900).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotasi refresh token.
+      description: |
+        Tiap refresh memvalidasi token lama (hash server), menandai token lama
+        invalid, lalu menerbitkan pasangan token baru dalam SATU transaksi
+        atomik. Masa berlaku tetap absolut 7 hari sejak login. Pemakaian token
+        yang sudah dirotasi (reuse) mencabut seluruh rantai sesi perangkat
+        terkait dan mengembalikan `401`.
+        Presedensi error: endpoint ini TIDAK memakai Bearer (autentikasi via
+        `refresh_token` di body). Payload malformed/kosong, `refresh_token`
+        hilang, atau string kosong → `422`; `refresh_token` tersedia tetapi
+        tidak sah, kedaluwarsa, atau reuse → `401`. Sukses → `200`.
+      security: []
+      operationId: authRefresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: Pasangan token baru (access + refresh terrotasi).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Ambil profil user dari access token aktif.
+      security:
+        - bearerAuth: []
+      operationId: authMe
+      responses:
+        '200':
+          description: Profil user milik access token yang valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/AuthUserDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Keluar; mencabut rantai refresh perangkat terkait.
+      description: |
+        Mencabut seluruh refresh token pada rantai sesi perangkat terkait
+        (family_id + device_id). Access token tidak diblacklist dan tetap
+        berlaku sampai kedaluwarsa (maks. 15 menit). Response `204` tanpa body.
+        Presedensi error: autentikasi Bearer diperiksa lebih dulu — Bearer tidak
+        ada/tidak sah → `401`; setelah autentikasi lolos, body malformed atau
+        `refresh_token` hilang/kosong → `422`. Sukses → `204`.
+      security:
+        - bearerAuth: []
+      operationId: authLogout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Sesi refresh dicabut.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /services:
+    get:
+      tags: [Services]
+      summary: Daftar layanan AC.
+      description: |
+        Katalog layanan statis. `limit`/`offset` opsional demi konsistensi.
+        Array mentah + `X-Total-Count`.
+      security:
+        - bearerAuth: []
+      operationId: listServices
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Daftar layanan.
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /services/{id}:
+    get:
+      tags: [Services]
+      summary: Detail satu layanan.
+      security:
+        - bearerAuth: []
+      operationId: getService
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Detail layanan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /customers:
+    get:
+      tags: [Customers]
+      summary: Daftar pelanggan (admin only).
+      security:
+        - bearerAuth: []
+      operationId: listCustomers
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Daftar pelanggan.
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CustomerDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /customers/{id}:
+    get:
+      tags: [Customers]
+      summary: Detail satu pelanggan (admin only).
+      security:
+        - bearerAuth: []
+      operationId: getCustomer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Detail pelanggan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /technicians:
+    get:
+      tags: [Technicians]
+      summary: Daftar teknisi.
+      description: |
+        Otorisasi: seluruh peran terautentikasi boleh mengambil daftar.
+        Admin menerima `TechnicianAdminDTO` (termasuk `phone`); customer dan
+        technician menerima `TechnicianPublicDTO` (tanpa `phone`). Server
+        menentukan representasi berdasarkan peran pemanggil.
+      security:
+        - bearerAuth: []
+      operationId: listTechnicians
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Daftar teknisi (representasi bergantung peran).
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  oneOf:
+                    - $ref: '#/components/schemas/TechnicianPublicDTO'
+                    - $ref: '#/components/schemas/TechnicianAdminDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /technicians/{id}:
+    get:
+      tags: [Technicians]
+      summary: Detail satu teknisi.
+      description: |
+        Representasi bergantung peran seperti pada daftar teknisi: admin
+        mendapat `phone`, customer/technician tidak.
+      security:
+        - bearerAuth: []
+      operationId: getTechnician
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Detail teknisi (representasi bergantung peran).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TechnicianPublicDTO'
+                  - $ref: '#/components/schemas/TechnicianAdminDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /orders:
+    get:
+      tags: [Orders]
+      summary: Daftar pesanan (cakupan per peran).
+      description: |
+        Cakupan data wajib dibatasi server:
+        - customer → hanya pesanan miliknya;
+        - technician → hanya pesanan yang ditugaskan kepadanya;
+        - admin → seluruh pesanan.
+        Filter `status` opsional untuk semua peran. Filter `customer_id` HANYA
+        untuk admin; digunakan oleh role lain → `403`. Filter TIDAK pernah
+        menggantikan otorisasi.
+      security:
+        - bearerAuth: []
+      operationId: listOrders
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Saring berdasarkan status order.
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: customer_id
+          in: query
+          required: false
+          description: Admin only. Batasi hasil pada satu pelanggan.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Daftar pesanan sesuai cakupan peran.
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+    post:
+      tags: [Orders]
+      summary: Buat pesanan baru.
+      description: |
+        Otorisasi: HANYA customer terautentikasi atas nama dirinya; role lain
+        (termasuk admin) → `403`. TIDAK ada field harga pada body — harga
+        dihitung server dari katalog × `ac_units_count` (keputusan kontrak).
+        Identitas customer (id/nama/telepon) ditentukan server dari token;
+        request TIDAK menerima `customer_id`/`customer_name`/`customer_phone`.
+        Status awal `awaiting_confirmation`, `payment_status` `unpaid`. `201`
+        dengan OrderDTO hasil.
+      security:
+        - bearerAuth: []
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderDTO'
+      responses:
+        '201':
+          description: Pesanan dibuat (harga dari server, status awal awaiting_confirmation).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /orders/{id}:
+    get:
+      tags: [Orders]
+      summary: Detail satu pesanan (cakupan per peran).
+      security:
+        - bearerAuth: []
+      operationId: getOrder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID pesanan, format `AC-YYYY-NNN`.
+          schema:
+            type: string
+            pattern: '^AC-\d{4}-\d{3,}$'
+      responses:
+        '200':
+          description: Detail pesanan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /orders/{id}/status:
+    patch:
+      tags: [Orders]
+      summary: Majukan status pesanan.
+      description: |
+        Otorisasi: admin (pesanan apa pun) dan technician HANYA pada pesanan
+        yang ditugaskan kepadanya dan HANYA transisi maju. Transisi mundur,
+        lompatan, atau pada status terminal (`completed`/`cancelled`)
+        → `409`. Catatan teknisi opsional.
+      security:
+        - bearerAuth: []
+      operationId: updateOrderStatus
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID pesanan, format `AC-YYYY-NNN`.
+          schema:
+            type: string
+            pattern: '^AC-\d{4}-\d{3,}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrderStatusRequest'
+      responses:
+        '200':
+          description: Status diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /orders/{id}/technician:
+    post:
+      tags: [Orders]
+      summary: Tugaskan teknisi ke pesanan (admin).
+      description: |
+        Admin only. Setelah penugasan, `awaiting_confirmation → confirmed`,
+        teknisi menjadi `busy`. Penolakan server: teknisi `off`, teknisi sudah
+        memiliki satu pesanan aktif (aturan satu order aktif per teknisi), atau
+        teknisi tidak dikenal → `409`/`404`.
+      security:
+        - bearerAuth: []
+      operationId: assignTechnician
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID pesanan, format `AC-YYYY-NNN`.
+          schema:
+            type: string
+            pattern: '^AC-\d{4}-\d{3,}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignTechnicianRequest'
+      responses:
+        '200':
+          description: Teknisi ditugaskan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /orders/{id}/cancel:
+    post:
+      tags: [Orders]
+      summary: Batalkan pesanan.
+      description: |
+        Otorisasi dan aturan:
+        - customer → HANYA pesanan miliknya (pesanan milik customer lain → `404`)
+          dan HANYA pada status `awaiting_confirmation`/`confirmed`. Status lain
+          termasuk terminal (`completed`/`cancelled`) → `409`.
+        - admin → HANYA pada status non-terminal yang diizinkan pembatalan:
+          `awaiting_confirmation`, `confirmed`, `technician_en_route`,
+          `in_progress`; `reason` WAJIB dan bermakna (hilang, kosong, atau hanya
+          whitespace → `422`). Status terminal → `409`.
+        - technician → tidak berwenang → `403`.
+        `reason` opsional untuk customer; bila dikirim harus bermakna (selain itu
+        `422`).
+
+        Urutan evaluasi server: (1) `401` autentikasi; (2) `403` otorisasi role;
+        (3) `404` keberadaan/kepemilikan order; (4) `409` kelayakan status — bila
+        status tidak mengizinkan, server TIDAK memvalidasi `reason`; (5) `422`
+        validasi `reason`.
+
+        Pembatalan BUKAN jalur transisi status: endpoint ini hanya menetapkan
+        status terminal `cancelled`; tidak melakukan lompatan maupun transisi
+        mundur.
+
+        Efek sukses: status → `cancelled`; `cancelled_at` + `cancellation_reason`
+        diisi; penugasan teknisi aktif dilepas dan `availability` dihitung ulang
+        tanpa menimpa `off` (snapshot `technician_id`/`technician_name`/
+        `technician` tetap tersimpan sebagai riwayat). Server tidak mengubah
+        status terminal.
+      security:
+        - bearerAuth: []
+      operationId: cancelOrder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID pesanan, format `AC-YYYY-NNN`.
+          schema:
+            type: string
+            pattern: '^AC-\d{4}-\d{3,}$'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelOrderRequest'
+      responses:
+        '200':
+          description: Pesanan dibatalkan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /orders/{id}/payment:
+    post:
+      tags: [Orders]
+      summary: Tandai pesanan lunas (admin, idempoten).
+      description: |
+        Admin only, HANYA pada pesanan berstatus `completed`. Body kosong `{}`.
+        Idempoten: pemanggilan pertama menetapkan `payment_status=paid` dan
+        mencatat audit; pemanggilan ulang mengembalikan `200 OK` dengan OrderDTO
+        terbaru TANPA efek ganda dan TANPA audit duplikat. Pesanan belum
+        `completed` → `409`.
+      security:
+        - bearerAuth: []
+      operationId: markOrderPaid
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID pesanan, format `AC-YYYY-NNN`.
+          schema:
+            type: string
+            pattern: '^AC-\d{4}-\d{3,}$'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: Body kosong `{}` (tanpa field tambahan).
+      responses:
+        '200':
+          description: Pembayaran ditandai lunas (idempoten).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDTO'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Access token JWT, valid 15 menit. Klien mengirim pada header
+        `Authorization: Bearer <access_token>`. JWT memuat klaim
+        `sub` (user id), `role`, `iat`, `exp`. Signing HS256 dengan secret
+        server (manajemen secret/rotasi adalah prasyarat infrastruktur backend,
+        tidak dikodifikasikan di sini).
+
+  headers:
+    X-Total-Count:
+      description: Jumlah total item tersedia untuk pagination (bukan ukuran halaman).
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Ukuran halaman. Default 50, maksimum 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: Jumlah item yang dilewati. Default 0.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+
+  responses:
+    Unauthorized:
+      description: |
+        Tidak terautentikasi / token tidak valid atau kedaluwarsa / refresh
+        ditolak atau reuse refresh terdeteksi (rantai perangkat dicabut).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: |
+        Terautentikasi tetapi tidak berhak melakukan operasi / mengakses data.
+        Termasuk role `technician` yang mencoba membatalkan pesanan → `403`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Sumber daya tidak ditemukan.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: |
+        Konflik keadaan (state): transisi status ilegal, penugasan teknisi yang
+        sedang `busy`/`off`, pembatalan pada status yang tidak diizinkan untuk
+        peran pemanggil, atau pembayaran pada pesanan yang belum `completed`:
+        - customer → hanya `awaiting_confirmation`/`confirmed`;
+        - admin → `awaiting_confirmation`/`confirmed`/`technician_en_route`/
+          `in_progress`;
+        - status terminal (`completed`/`cancelled`) → `409` untuk kedua peran.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: Payload/bentuk request tidak valid atau filter tidak sah.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServerError:
+      description: |
+        Kegagalan server tak terduga (HTTP 500). Memakai envelope error
+        `SERVER_ERROR` dengan pesan generik; tidak membocorkan detail internal
+        atau data sensitif.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorCode:
+      type: string
+      enum:
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - NOT_FOUND
+        - CONFLICT
+        - VALIDATION_ERROR
+        - SERVER_ERROR
+      description: |
+        Kode error terpisah per status: 401 UNAUTHORIZED, 403 FORBIDDEN,
+        404 NOT_FOUND, 409 CONFLICT, 422 VALIDATION_ERROR, 500 SERVER_ERROR.
+
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          description: Pesan ramah-pengguna; tidak boleh membocorkan data sensitif.
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ApiError'
+
+    Role:
+      type: string
+      enum: [customer, admin, technician]
+
+    OrderStatus:
+      type: string
+      enum:
+        - awaiting_confirmation
+        - confirmed
+        - technician_en_route
+        - in_progress
+        - completed
+        - cancelled
+      description: |
+        Status mesin (bahasa Inggris). Label UI Indonesia dipetakan melalui
+        mapper: awaiting_confirmation→"Menunggu Konfirmasi",
+        confirmed→"Dikonfirmasi", technician_en_route→"Teknisi Menuju Lokasi",
+        in_progress→"Sedang Dikerjakan", completed→"Selesai", cancelled→"Dibatalkan".
+        Terminal: `completed` dan `cancelled`.
+
+    PaymentStatus:
+      type: string
+      enum: [unpaid, paid]
+      description: 'Mesin: unpaid→"Belum Bayar", paid→"Lunas".'
+
+    PaymentMethod:
+      type: string
+      enum: [cash_to_technician, bank_transfer, qris]
+      description: 'Mesin: cash_to_technician→"Tunai ke Teknisi", bank_transfer→"Transfer Bank", qris→"QRIS".'
+
+    TechnicianAvailability:
+      type: string
+      enum: [available, busy, off]
+      description: 'Mesin: available→"Tersedia", busy→"Bertugas", off→"Libur".'
+
+    ServiceType:
+      type: string
+      enum:
+        - Cuci AC
+        - Servis AC
+        - Isi Freon
+        - Perbaikan AC
+        - Bongkar/Pasang AC
+      description: |
+        Jenis layanan. Nilai ini adalah IDENTIFIER katalog (bukan status);
+        katalog bersumber dari data master dan nama tersebut adalah nilai
+        domain yang dipakai aplikasi.
+
+    AuthUserDTO:
+      type: object
+      required: [id, email, full_name, role]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        ref_id:
+          type: string
+          description: ID entitas terkait (mis. cust-1 / tech-1), opsional.
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          writeOnly: true
+          description: Dikirim sekali saat login; tidak pernah dipersistenkan.
+
+    LoginResponse:
+      type: object
+      required: [token_type, access_token, expires_in, refresh_token, user]
+      properties:
+        token_type:
+          type: string
+          enum: [Bearer]
+          example: Bearer
+        access_token:
+          type: string
+          description: Access token JWT, valid 15 menit.
+        expires_in:
+          type: integer
+          description: Masa berlaku access token dalam detik.
+          example: 900
+        refresh_token:
+          type: string
+          description: Refresh token (rotasi); berlaku absolut 7 hari sejak login.
+        user:
+          $ref: '#/components/schemas/AuthUserDTO'
+
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+
+    LogoutRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+          description: Refresh token rantai sesi perangkat yang akan dicabut.
+
+    ServiceDTO:
+      type: object
+      required: [id, name, short_desc, full_desc, price, duration, icon]
+      properties:
+        id:
+          type: string
+        name:
+          $ref: '#/components/schemas/ServiceType'
+        short_desc:
+          type: string
+        full_desc:
+          type: string
+        price:
+          type: number
+          minimum: 0
+          description: Harga satuan per unit dalam Rupiah.
+        duration:
+          type: string
+          example: 45–60 Menit
+        badge:
+          type: string
+          description: Label opsional (mis. "Paling Populer").
+        icon:
+          type: string
+
+    CustomerDTO:
+      type: object
+      required: [id, full_name, email, phone, address]
+      properties:
+        id:
+          type: string
+        full_name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        address:
+          type: string
+
+    TechnicianPublicDTO:
+      type: object
+      required: [id, full_name, rating, completed_jobs, availability, specialization]
+      properties:
+        id:
+          type: string
+        full_name:
+          type: string
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+        completed_jobs:
+          type: integer
+          minimum: 0
+        availability:
+          $ref: '#/components/schemas/TechnicianAvailability'
+        specialization:
+          type: string
+      description: |
+        Representasi yang aman untuk customer/technician — TANPA `phone`.
+
+    TechnicianAdminDTO:
+      allOf:
+        - $ref: '#/components/schemas/TechnicianPublicDTO'
+        - type: object
+          required: [phone]
+          properties:
+            phone:
+              type: string
+              description: Nomor telepon teknisi; HANYA untuk admin.
+      description: Super-set admin (menambah `phone`).
+
+    OrderTechnicianDTO:
+      type: object
+      required: [full_name, rating, specialization, availability]
+      properties:
+        full_name:
+          type: string
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+        specialization:
+          type: string
+        availability:
+          $ref: '#/components/schemas/TechnicianAvailability'
+      description: |
+        Subset aman teknisi pada respons pesanan — TANPA `phone`. Nilai
+        `rating`/`specialization`/`availability` adalah snapshot saat
+        penugasan; `availability` memakai nilai mesin.
+
+    CreateOrderDTO:
+      type: object
+      required:
+        - service_type
+        - service_date
+        - service_time
+        - address
+        - complaints
+        - payment_method
+        - ac_units_count
+      properties:
+        service_type:
+          $ref: '#/components/schemas/ServiceType'
+        service_date:
+          type: string
+          format: date
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          example: '2026-10-15'
+          description: Tanggal kedatangan teknisi, format YYYY-MM-DD (zona lokal servis).
+        service_time:
+          type: string
+          pattern: '^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$'
+          example: '09:00'
+          description: Slot waktu kedatangan, format HH:mm (zona lokal servis, tanpa suffix zona).
+        address:
+          type: string
+        address_note:
+          type: string
+          description: Patokan/catatan tambahan alamat (opsional).
+        complaints:
+          type: string
+        payment_method:
+          $ref: '#/components/schemas/PaymentMethod'
+        ac_units_count:
+          type: integer
+          minimum: 1
+          description: Jumlah unit AC. Harga total dihitung server (katalog × unit).
+      description: |
+        Pembuatan pesanan TANPA field `price` — harga dihitung server dari
+        katalog layanan × `ac_units_count`; nilai harga klien tidak dipercaya.
+        Identitas customer ditentukan server dari token; request tidak memuat
+        `customer_id`/`customer_name`/`customer_phone`. Endpoint ini HANYA
+        untuk customer terautentikasi.
+
+    OrderDTO:
+      type: object
+      required:
+        - id
+        - customer_id
+        - customer_name
+        - customer_phone
+        - service_type
+        - price
+        - service_date
+        - service_time
+        - address
+        - complaints
+        - status
+        - payment_method
+        - payment_status
+        - created_at
+        - ac_units_count
+      properties:
+        id:
+          type: string
+          pattern: '^AC-\d{4}-\d{3,}$'
+          example: AC-2026-001
+        customer_id:
+          type: string
+        customer_name:
+          type: string
+        customer_phone:
+          type: string
+        service_type:
+          $ref: '#/components/schemas/ServiceType'
+        price:
+          type: number
+          minimum: 0
+          description: Total harga (katalog × jumlah unit), dihitung server.
+        service_date:
+          type: string
+          format: date
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+        service_time:
+          type: string
+          pattern: '^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$'
+        address:
+          type: string
+        address_note:
+          type: string
+        complaints:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        technician_id:
+          type: string
+          description: Diisi setelah penugasan (opsional).
+        technician_name:
+          type: string
+          description: Snapshot nama teknisi saat penugasan (opsional).
+        technician:
+          allOf:
+            - $ref: '#/components/schemas/OrderTechnicianDTO'
+          description: |
+            Subset aman teknisi (tanpa `phone`). Opsional; hadir saat penugasan
+            telah dilakukan.
+        payment_method:
+          $ref: '#/components/schemas/PaymentMethod'
+        payment_status:
+          $ref: '#/components/schemas/PaymentStatus'
+        technician_notes:
+          type: string
+          description: |
+            Catatan pengerjaan teknisi (opsional). BUKAN kanal alasan pembatalan —
+            gunakan `cancellation_reason`.
+        paid_at:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$'
+          description: |
+            Timestamp pembayaran pertama berhasil (payment_status `paid`),
+            UTC ISO-8601 dengan suffix Z. Opsional; dihilangkan bila belum lunas.
+        cancelled_at:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$'
+          description: |
+            Timestamp pembatalan (status `cancelled`), UTC ISO-8601 dengan
+            suffix Z. Diisi bersama `cancellation_reason` saat pembatalan
+            berhasil; opsional dan dihilangkan bila order tidak dibatalkan (tidak
+            pernah `null`).
+        cancellation_reason:
+          type: string
+          description: |
+            Alasan pembatalan. Wajib dicatat untuk pembatalan admin; opsional
+            untuk customer. Diisi bersama `cancelled_at` saat pembatalan berhasil;
+            opsional pada OrderDTO dan dihilangkan bila order tidak dibatalkan
+            (tidak pernah `null`).
+        created_at:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$'
+          description: Timestamp pembuatan, UTC ISO-8601 dengan suffix Z.
+        updated_at:
+          type: string
+          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$'
+          description: Timestamp perubahan terakhir (opsional), UTC ISO-8601 dengan suffix Z.
+        ac_units_count:
+          type: integer
+          minimum: 1
+
+    UpdateOrderStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          allOf:
+            - $ref: '#/components/schemas/OrderStatus'
+          description: Status tujuan; harus merupakan transisi maju yang sah.
+        notes:
+          type: string
+          description: Catatan teknisi (opsional).
+
+    AssignTechnicianRequest:
+      type: object
+      required: [technician_id]
+      properties:
+        technician_id:
+          type: string
+          description: Teknisi target. Server menolak teknisi `off` atau teknisi
+            yang sudah memiliki satu order aktif. Maksimal satu order aktif per
+            teknisi.
+
+    CancelOrderRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: |
+            Wajib dan bermakna untuk admin (dicatat untuk audit); opsional untuk
+            customer. Bila dikirim (peran apa pun), kosong atau hanya whitespace
+            ditolak server dengan `422`. Catatan: `minLength` hanya menolak string
+            kosong; penolakan whitespace ditegakkan server — OpenAPI 3.0 tidak
+            dapat menyatakan trim/normalisasi.
+      description: |
+        Aturan peran: customer hanya membatalkan pesanan miliknya pada status
+        `awaiting_confirmation`/`confirmed` (milik customer lain → `404`; status
+        lain → `409`); admin dapat membatalkan pesanan non-terminal mana pun
+        (`awaiting_confirmation`/`confirmed`/`technician_en_route`/`in_progress`)
+        dengan `reason` wajib; technician → `403`. Presedensi: `409` diperiksa
+        sebelum `422`.

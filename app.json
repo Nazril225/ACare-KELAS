@@ -33,7 +33,21 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ACare memakai kamera untuk demo foto kondisi AC pada materi Sensor (Week 7).",
+          "microphonePermission": "ACare tidak merekam audio. Izin mikrofon hanya bawaan modul kamera dan tidak dipakai.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "ACare membaca gerakan perangkat untuk demo accelerometer pada materi Sensor (Week 7)."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

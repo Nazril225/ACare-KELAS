@@ -26,6 +26,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
+import { RequestState } from '@/components/acare/request-state';
 import { StatusBadge } from '@/components/acare/status-badge';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
@@ -82,7 +83,7 @@ export default function OrderDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
-  const { orders, technicians } = useACare();
+  const { orders, technicians, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
 
   // Ambil order berdasarkan ID dari context
   const order = useMemo(() => {
@@ -155,6 +156,18 @@ export default function OrderDetailScreen() {
           { paddingBottom: insets.bottom + 40 },
         ]}
         showsVerticalScrollIndicator={false}>
+
+        <RequestState
+          loading={isRefreshing && !syncError}
+          errorMessage={syncError?.message}
+          errorCode={syncError?.code}
+          staleMessage={
+            syncError && lastSyncAt
+              ? `Data terakhir: ${new Date(lastSyncAt).toLocaleString('id-ID')}`
+              : undefined
+          }
+          onRetry={() => void refresh()}
+        />
 
         {/* ── Status Card ───────────────────────────────────────────────────── */}
         <View style={styles.statusCard}>

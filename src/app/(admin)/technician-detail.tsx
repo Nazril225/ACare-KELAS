@@ -43,6 +43,8 @@ export default function AdminTechnicianDetailScreen() {
     assignTechnician,
     syncError,
     clearSyncError,
+    refresh,
+    isRefreshing,
   } = useACare();
 
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
@@ -233,6 +235,15 @@ export default function AdminTechnicianDetailScreen() {
             <Text style={[styles.feedbackText, styles.syncBannerText]}>
               {syncError.message}
             </Text>
+            <TouchableOpacity
+              onPress={() => void refresh()}
+              disabled={isRefreshing}
+              accessibilityRole="button"
+              accessibilityLabel="Coba muat ulang data">
+              <Text style={styles.syncBannerClose}>
+                {isRefreshing ? 'Memuat...' : 'Coba Lagi'}
+              </Text>
+            </TouchableOpacity>
             <TouchableOpacity
               onPress={clearSyncError}
               accessibilityRole="button"

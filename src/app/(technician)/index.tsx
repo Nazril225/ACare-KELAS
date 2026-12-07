@@ -29,6 +29,7 @@ import { useRouter } from 'expo-router';
 import { AccountMenuButton } from '@/components/account-menu-button';
 import { AdminOrderCard } from '@/components/admin/admin-order-card';
 import { AdminStatCard } from '@/components/admin/admin-stat-card';
+import { RequestState } from '@/components/acare/request-state';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 import { Order } from '@/types/acare';
@@ -36,7 +37,7 @@ import { Order } from '@/types/acare';
 export default function TechnicianDashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { orders, currentTechnician, logout } = useACare();
+  const { orders, currentTechnician, logout, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
 
   // ── Pesanan yang ditugaskan ke teknisi aktif ────────────────────────────────
   const assignedOrders = useMemo(() => {
@@ -186,6 +187,18 @@ export default function TechnicianDashboardScreen() {
         </View>
       </View>
 
+      <RequestState
+        loading={isRefreshing && !syncError}
+        errorMessage={syncError?.message}
+        errorCode={syncError?.code}
+        staleMessage={
+          syncError && lastSyncAt
+            ? `Data terakhir: ${new Date(lastSyncAt).toLocaleString('id-ID')}`
+            : undefined
+        }
+        onRetry={() => void refresh()}
+      />
+
       {/* ── Section: Pesanan Ditugaskan ───────────────────────────────────── */}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Pesanan Ditugaskan</Text>
@@ -193,7 +206,7 @@ export default function TechnicianDashboardScreen() {
           Ketuk pesanan untuk melihat detail dan memperbarui status
         </Text>
 
-        {assignedOrders.length === 0 ? (
+        {assignedOrders.length === 0 && !syncError ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>📋</Text>
             <Text style={styles.emptyTitle}>Belum ada pesanan ditugaskan</Text>

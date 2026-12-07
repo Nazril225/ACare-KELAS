@@ -82,6 +82,9 @@ export function AccountMenuButton({
     isDemoPreviewing,
     setDemoViewRole,
     logout,
+    simulationMode,
+    setSimulationMode,
+    refresh,
   } = useACare();
   const [open, setOpen] = useState(false);
 
@@ -145,38 +148,89 @@ export function AccountMenuButton({
             </Text>
 
             {demoMode ? (
-              ROLE_OPTIONS.map((option) => {
-                const isActive = role === option.role;
-                return (
-                  <TouchableOpacity
-                    key={option.role}
-                    style={[
-                      styles.optionRow,
-                      isActive && styles.optionRowActive,
-                    ]}
-                    activeOpacity={0.8}
-                    onPress={() => pickDemoRole(option.role)}
-                    accessibilityRole="button"
-                    accessibilityLabel={option.label}>
-                    <View style={styles.optionIconWrap}>
-                      <Text style={styles.optionIcon}>{option.icon}</Text>
-                    </View>
+              <>
+                {ROLE_OPTIONS.map((option) => {
+                  const isActive = role === option.role;
+                  return (
+                    <TouchableOpacity
+                      key={option.role}
+                      style={[
+                        styles.optionRow,
+                        isActive && styles.optionRowActive,
+                      ]}
+                      activeOpacity={0.8}
+                      onPress={() => pickDemoRole(option.role)}
+                      accessibilityRole="button"
+                      accessibilityLabel={option.label}>
+                      <View style={styles.optionIconWrap}>
+                        <Text style={styles.optionIcon}>{option.icon}</Text>
+                      </View>
 
-                    <View style={styles.optionTextWrap}>
-                      <Text style={styles.optionLabel}>{option.label}</Text>
-                      <Text style={styles.optionDescription}>
-                        {option.description}
-                      </Text>
-                    </View>
+                      <View style={styles.optionTextWrap}>
+                        <Text style={styles.optionLabel}>{option.label}</Text>
+                        <Text style={styles.optionDescription}>
+                          {option.description}
+                        </Text>
+                      </View>
 
-                    {isActive ? (
-                      <Text style={styles.optionCheck}>✓</Text>
-                    ) : (
-                      <Text style={styles.optionChevron}>›</Text>
-                    )}
-                  </TouchableOpacity>
-                );
-              })
+                      {isActive ? (
+                        <Text style={styles.optionCheck}>✓</Text>
+                      ) : (
+                        <Text style={styles.optionChevron}>›</Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+
+                <View style={styles.divider} />
+                <Text style={styles.sheetTitle}>Simulasi Jaringan (Week 6)</Text>
+                <Text style={styles.sheetSubtitle}>
+                  Uji skenario gagal tanpa HTTP nyata. Logout akan mereset ke Online.
+                </Text>
+
+                {(['online', 'offline', 'server-error'] as const).map((mode) => {
+                  const isActive = simulationMode === mode;
+                  const labels: Record<string, string> = {
+                    online: 'Online (Normal)',
+                    offline: 'Offline (Tidak ada koneksi)',
+                    'server-error': 'Server Error (500)',
+                  };
+                  return (
+                    <TouchableOpacity
+                      key={mode}
+                      style={[
+                        styles.optionRow,
+                        isActive && styles.optionRowActive,
+                      ]}
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        setSimulationMode(mode);
+                        setOpen(false);
+                        // Langsung jalankan ulang sinkronisasi agar kondisi
+                        // mode terbaru terlihat pada layar data.
+                        void refresh();
+                      }}
+                      accessibilityRole="button">
+                      <View style={styles.optionIconWrap}>
+                        <Text style={styles.optionIcon}>
+                          {mode === 'online' ? '✅' : mode === 'offline' ? '📡' : '⚠️'}
+                        </Text>
+                      </View>
+                      <View style={styles.optionTextWrap}>
+                        <Text style={styles.optionLabel}>{labels[mode]}</Text>
+                        <Text style={styles.optionDescription}>
+                          {mode === 'online'
+                            ? 'Semua operasi berjalan normal'
+                            : mode === 'offline'
+                            ? 'Mensimulasikan NETWORK_ERROR (status 0)'
+                            : 'Mensimulasikan SERVER_ERROR (500)'}
+                        </Text>
+                      </View>
+                      {isActive ? <Text style={styles.optionCheck}>✓</Text> : <Text style={styles.optionChevron}>›</Text>}
+                    </TouchableOpacity>
+                  );
+                })}
+              </>
             ) : (
               <Text style={styles.demoOffText}>
                 {'Fitur demo "Ganti Peran" saat ini nonaktif (DEMO_MODE=false).'}
