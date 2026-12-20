@@ -1,15 +1,31 @@
-# Welcome to your Expo app 👋
+# ACare
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+ACare adalah aplikasi mobile layanan servis AC berbasis React Native + Expo.
+Aplikasi ini mendukung tiga peran: **Customer**, **Admin**, dan **Teknisi**.
 
-## ⚠️ Autentikasi Demo (Fase 5A — Auth Core)
+## Fitur Utama
 
-Autentikasi pada aplikasi ini adalah **simulasi lokal** untuk demonstrasi kuliah, **bukan keamanan produksi**:
+- **Customer**: masuk akun demo, melihat beranda, memesan layanan servis AC,
+  mengisi alamat/jadwal/catatan, mengambil lokasi/peta, memotret unit AC
+  (kamera) yang ikut tersimpan ke pesanan, serta memantau Pesanan dan Riwayat.
+- **Admin**: melihat ringkasan operasional dan mengelola pesanan.
+- **Teknisi**: melihat pesanan yang ditugaskan dan memperbarui status pengerjaan.
+- **Pengaturan/Profil**: preferensi tampilan, keamanan (PIN/biometrik),
+  notifikasi, status koneksi, dan uji API terlindungi.
 
-- Seluruh data & verifikasi kredensial berjalan **in-process di perangkat** (mock service). Tidak ada server, tidak ada token yang divalidasi pihak mana pun.
-- **Sesi** disimpan di `expo-secure-store` (iOS/Android, terenkripsi di keychain/keystore) dan **in-memory di web** (hilang saat halaman di-refresh).
+## Autentikasi Demo (Simulasi Lokal)
+
+Autentikasi pada aplikasi ini adalah **simulasi lokal** untuk demo, **bukan
+keamanan produksi**:
+
+- Seluruh data & verifikasi kredensial berjalan **in-process di perangkat**
+  (mock service). Tidak ada server, tidak ada token yang divalidasi pihak mana pun.
+- **Sesi** disimpan di `expo-secure-store` (iOS/Android, terenkripsi di
+  keychain/keystore) dan **in-memory di web** (hilang saat halaman di-refresh).
 - Guard navigasi (`Stack.Protected`) hanya pengalaman UX, **bukan otorisasi backend**.
-- Password plaintext **tidak disimpan** di aplikasi: yang tersimpan hanya `salt + SHA-256 digest` (lihat `src/constants/auth-demo.ts`). Nilai plaintext berikut sengaja didokumentasikan di README ini karena dikenal publik dan hanya untuk kelas.
+- Password plaintext **tidak disimpan** di aplikasi: yang tersimpan hanya
+  `salt + SHA-256 digest` (lihat `src/constants/auth-demo.ts`). Nilai
+  plaintext berikut didokumentasikan karena ini hanya akun demo.
 
 ### Akun demo
 
@@ -23,42 +39,14 @@ Password demo berlaku untuk semua akun: **`acare-2026`**
 
 ### Catatan penting
 
-- Fitur **"Ganti Peran"** (menu akun) adalah pratinjau **demo terpisah dari autentikasi** — mengubah tampilan area, bukan login, bukan otorisasi. Pratinjau lintas peran hanya untuk akun admin; customer/teknisi hanya melihat perannya sendiri. Pratinjau teknisi memakai identitas tetap `tech-1`.
-- Di **web**, sesi bersifat sementara (in-memory): refresh halaman akan mengembalikan ke layar login.
+- Fitur **"Ganti Peran"** (menu akun) adalah pratinjau **demo terpisah dari
+  autentikasi** — mengubah tampilan area, bukan login, bukan otorisasi.
+  Pratinjau lintas peran hanya untuk akun admin; customer/teknisi hanya melihat
+  perannya sendiri. Pratinjau teknisi memakai identitas tetap `tech-1`.
+- Di **web**, sesi bersifat sementara (in-memory): refresh halaman akan
+  mengembalikan ke layar login.
 
-## 🌐 Fondasi HTTP Client (Fase 6.0)
-
-Fase 6.0 menambahkan **fondasi HTTP client** (`src/services/http/`) sebagai persiapan integrasi REST API. **Belum ada backend, endpoint, maupun adapter data ACare**, dan **HTTP tidak aktif otomatis**.
-
-- **Mock tetap menjadi implementasi default.** `acareService` masih 100% mock; UI, autentikasi, routing, dan CRUD tidak berubah.
-- Base URL dibaca dari variabel opsional `EXPO_PUBLIC_API_URL`. Tanpa nilai tersebut, aplikasi berjalan seperti biasa (mock) dan permintaan HTTP mengembalikan `NETWORK_ERROR` (`status: 0`) — bukan crash.
-- `src/services/http/http-client.ts` membungkus `fetch` dan selalu mengembalikan `ApiResult` (tidak melempar error mentah), dengan pemetaan status HTTP ke `ApiErrorCode`.
-
-### Kode error & konvensi `status`
-
-`ApiErrorCode` kini memuat `NETWORK_ERROR` dan `TIMEOUT`. Konvensi `ApiFailure.status`:
-
-- `> 0` → kode status HTTP dari respons yang diterima.
-- `0` → **tidak ada respons HTTP** (network error, timeout, atau base URL belum dikonfigurasi).
-
-Pemetaan status HTTP (sementara, tanpa kontrak backend): 400/422 → `VALIDATION_ERROR`; **401 dan 403** → `UNAUTHORIZED`; 404 → `NOT_FOUND`; 409 → `CONFLICT`; 5xx dan 4xx lainnya → `SERVER_ERROR`.
-
-> Keterbatasan yang diketahui: **HTTP 403 dipetakan ke `UNAUTHORIZED`** karena belum ada kode `FORBIDDEN`. Akan ditinjau saat kontrak backend tersedia.
-
-### Konfigurasi environment
-
-Salin `.env.example` menjadi `.env` lalu isi `EXPO_PUBLIC_API_URL` **hanya setelah backend tersedia**. Sesuai konvensi Expo, variabel **wajib** diawali `EXPO_PUBLIC_` dan diakses secara statis (`process.env.EXPO_PUBLIC_API_URL`). **Jangan** menyimpan secret, token, atau password pada variabel `EXPO_PUBLIC_*` — nilainya ter-inline plaintext ke bundle. File `.env` di-ignore Git; `.env.example` tetap dilacak.
-
-### Mode layanan (Fase 6.1)
-
-Transport service dipilih secara **eksplisit** lewat `EXPO_PUBLIC_SERVICE_MODE`:
-
-- `mock` (**default**) — `ACareService` memakai mock API in-process; perilaku aplikasi tidak berubah.
-- `http` — `ACareService` memakai adapter HTTP. **Adapter belum tersedia** (stub sementara): setiap panggilan mengembalikan error yang jelas (`NETWORK_ERROR`, `status: 0`) — dengan pesan konfigurasi bila base URL belum diset, atau pesan "Adapter HTTP belum tersedia" bila base URL sudah terisi. Tidak ada request yang dikirim, sehingga `status: 0` (tanpa respons HTTP) dipakai untuk kedua kondisi — **bukan** fallback diam-diam ke mock.
-
-Syarat aktivasi HTTP adalah **dua-duanya**: mode eksplisit `'http'` **dan** `EXPO_PUBLIC_API_URL` terisi. Mengisi `EXPO_PUBLIC_API_URL` saja **tidak** mengaktifkan HTTP. **Jangan** menaruh rahasia di variabel `EXPO_PUBLIC_*`.
-
-## Get started
+## Menjalankan Aplikasi
 
 1. Install dependencies
 
@@ -66,47 +54,31 @@ Syarat aktivasi HTTP adalah **dua-duanya**: mode eksplisit `'http'` **dan** `EXP
    npm install
    ```
 
-2. Start the app
+2. Jalankan aplikasi
 
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+Opsi target: development build, Android emulator, iOS simulator, Expo Go, atau web.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Build Android (Preview)
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+Build APK preview terbaru (commit `702e7e9`) tersedia di EAS:
 
-## Get a fresh project
+- https://expo.dev/accounts/nsrilh/projects/project_mobile/builds/c88faa84-0ea8-4c35-ba9e-76242aba6d3f
 
-When you're ready, run:
+Perintah build:
 
 ```bash
-npm run reset-project
+npx eas-cli build --platform android --profile preview
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Catatan Teknis
 
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Data ACare utama masih memakai **mock in-process** (default).
+- Fondasi HTTP client ada di `src/services/http/`, tetapi HTTP **tidak aktif
+  otomatis**. Mode dipilih eksplisit lewat `EXPO_PUBLIC_SERVICE_MODE`
+  (`mock`/`http`) dan butuh `EXPO_PUBLIC_API_URL` untuk mode HTTP.
+- Jangan menyimpan secret/token/password pada variabel `EXPO_PUBLIC_*` karena
+  nilainya ter-inline ke bundle. Gunakan `.env.example` sebagai referensi.
