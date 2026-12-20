@@ -52,7 +52,12 @@ function formatDate(dateStr: string): string {
   return `${day} ${month} ${year}`;
 }
 
-export function AdminOrderCard({ order, onPress }: AdminOrderCardProps) {
+// Task 02 (Week 13): memo dipasang karena kartu ini di-map di dashboard dan
+// menerima handler yang sudah stabil dari parent.
+export const AdminOrderCard = React.memo(function AdminOrderCard({
+  order,
+  onPress,
+}: AdminOrderCardProps) {
   const emoji = SERVICE_EMOJIS[order.serviceType] ?? '🛠️';
 
   return (
@@ -112,7 +117,7 @@ export function AdminOrderCard({ order, onPress }: AdminOrderCardProps) {
       </View>
     </TouchableOpacity>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {

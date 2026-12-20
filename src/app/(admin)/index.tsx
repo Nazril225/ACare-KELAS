@@ -16,7 +16,7 @@
  * Mengambil seluruh data riil dari ACareContext via useACare().
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -31,6 +31,7 @@ import { AdminOrderCard } from '@/components/admin/admin-order-card';
 import { AdminStatCard } from '@/components/admin/admin-stat-card';
 import { RequestState } from '@/components/acare/request-state';
 import { AccountMenuButton } from '@/components/account-menu-button';
+import { PerformanceBadge } from '@/components/performance-badge';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 import { Order } from '@/types/acare';
@@ -69,12 +70,17 @@ export default function AdminDashboardScreen() {
     return orders.slice(0, 5);
   }, [orders]);
 
-  function handleOrderPress(order: Order) {
-    router.push({
-      pathname: '/(admin)/order-detail',
-      params: { orderId: order.id },
-    });
-  }
+  // Task 02 (Week 13): referensi handler dibuat stabil agar React.memo pada
+  // AdminOrderCard tidak gugur setiap dashboard di-render ulang.
+  const handleOrderPress = useCallback(
+    (order: Order) => {
+      router.push({
+        pathname: '/(admin)/order-detail',
+        params: { orderId: order.id },
+      });
+    },
+    [router],
+  );
 
   function handleNavigateToOrders() {
     router.push('/(admin)/orders');
@@ -108,6 +114,7 @@ export default function AdminDashboardScreen() {
               <Text style={styles.adminRoleBadgeDot}>●</Text>
               <Text style={styles.adminRoleBadgeText}>ADMIN</Text>
             </View>
+            {__DEV__ && <PerformanceBadge />}
             <View style={styles.headerActions}>
               <AccountMenuButton
                 initial="A"
