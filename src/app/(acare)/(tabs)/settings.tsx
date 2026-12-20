@@ -30,6 +30,7 @@ import {
   isBiometricAvailable,
 } from '@/services/biometric-service';
 import { hasPin, removePin, setPin } from '@/services/pin-service';
+import { getProtectedProfile } from '@/services/protected-api';
 
 const BOTTOM_NAV_HEIGHT = 80;
 
@@ -53,6 +54,10 @@ export default function SettingsScreen() {
   const [pinActive, setPinActive] = useState(false);
   const [biometricReady, setBiometricReady] = useState(false);
   const [securityMessage, setSecurityMessage] = useState<string | null>(null);
+
+  // Week 5: bukti token dipakai otomatis pada endpoint terlindungi.
+  const [protectedResult, setProtectedResult] = useState<string | null>(null);
+  const [protectedBusy, setProtectedBusy] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -106,6 +111,21 @@ export default function SettingsScreen() {
     await removePin();
     setPinActive(false);
     setSecurityMessage('PIN dihapus dari penyimpanan aman.');
+  }
+
+  async function handleTestProtectedApi() {
+    setProtectedBusy(true);
+    try {
+      const { result, source } = await getProtectedProfile();
+      const label = source === 'server' ? 'server' : 'simulasi lokal';
+      setProtectedResult(
+        result.ok
+          ? `${result.status} · ${label} · ${result.data.name} (${result.data.email})`
+          : `${result.status} · ${result.error.code} · ${result.error.message} · ${label}`
+      );
+    } finally {
+      setProtectedBusy(false);
+    }
   }
 
   return (
@@ -236,6 +256,33 @@ export default function SettingsScreen() {
         <Text style={styles.hint}>
           PIN tidak ditampilkan dan tidak disimpan apa-adanya. FaceID perlu
           development build, bukan Expo Go.
+        </Text>
+      </View>
+
+      {/* Week 5: token dipakai otomatis, logout menghapus token. */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Protected API (Week 5)</Text>
+        <Text style={styles.hint}>
+          GET /auth/me dikirim dengan Authorization: Bearer &lt;token&gt; dari
+          sesi. Tanpa token → 401. Logout menghapus token dari SecureStore;
+          uji lagi setelah logout untuk melihat 401.
+        </Text>
+        <TouchableOpacity
+          style={styles.primaryButton}
+          onPress={handleTestProtectedApi}
+          disabled={protectedBusy}
+          accessibilityRole="button"
+          accessibilityLabel="Uji request ke API terlindungi">
+          <Text style={styles.primaryButtonText}>
+            {protectedBusy ? 'Menguji…' : 'Uji Request dengan Token'}
+          </Text>
+        </TouchableOpacity>
+        {protectedResult ? (
+          <Text style={styles.feedback}>{protectedResult}</Text>
+        ) : null}
+        <Text style={styles.hint}>
+          Tanpa EXPO_PUBLIC_API_URL, respons 200 adalah simulasi lokal yang tetap
+          memeriksa token — bukan bukti server.
         </Text>
       </View>
 

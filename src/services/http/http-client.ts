@@ -20,6 +20,7 @@
  */
 
 import { ApiErrorCode, ApiResult, apiFailure, apiSuccess } from '../api-types';
+import { loadSession } from '../session-storage';
 import {
   API_BASE_URL,
   DEFAULT_HTTP_TIMEOUT_MS,
@@ -43,6 +44,8 @@ export interface HttpRequestOptions {
   signal?: AbortSignal;
   /** Override timeout permintaan (milidetik). */
   timeoutMs?: number;
+  /** Lewati sisipan header `Authorization` (mis. endpoint login/register). */
+  skipAuth?: boolean;
 }
 
 /** Hasil `JSON.parse` yang aman (tidak melempar). */
@@ -104,11 +107,27 @@ function joinUrl(baseUrl: string, path: string): string {
 }
 
 /** Susun header default tanpa menimpa header kustom pemanggil. */
-function buildHeaders(options: HttpRequestOptions): Record<string, string> {
+async function buildHeaders(
+  options: HttpRequestOptions
+): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...options.headers,
   };
+
+  // Week 5: token sesi (SecureStore) dipakai otomatis sebagai Bearer token.
+  // Header eksplisit dari pemanggil tetap menang; endpoint publik bisa memakai
+  // `skipAuth` agar tidak mengirim token.
+  const hasAuthorization = Object.keys(headers).some(
+    (key) => key.toLowerCase() === 'authorization'
+  );
+  if (!options.skipAuth && !hasAuthorization) {
+    const session = await loadSession();
+    if (session?.token) {
+      headers.Authorization = `Bearer ${session.token}`;
+    }
+  }
+
   const hasContentType = Object.keys(headers).some(
     (key) => key.toLowerCase() === 'content-type'
   );
@@ -194,7 +213,7 @@ export async function requestJson(
   try {
     const response = await fetch(url, {
       method: options.method ?? 'GET',
-      headers: buildHeaders(options),
+      headers: await buildHeaders(options),
       body: bodyString,
       signal: controller.signal,
     });
@@ -245,4 +264,25 @@ export async function requestJson(
       callerSignal.removeEventListener('abort', onCallerAbort);
     }
   }
+}
+
+/**
+ * Permintaan ke endpoint terlindungi (Week 5).
+ *
+ * Menolak lebih awal dengan 401 bila tidak ada sesi/token — tidak mengarang
+ * respons server. Bila token ada, header `Authorization: Bearer` disisipkan
+ * oleh `buildHeaders` dan permintaan diteruskan ke `requestJson`.
+ */
+export async function requestProtectedJson(
+  options: HttpRequestOptions
+): Promise<ApiResult<unknown>> {
+  const session = await loadSession();
+  if (!session?.token) {
+    return apiFailure(
+      'UNAUTHORIZED',
+      'Token tidak tersedia. Login terlebih dahulu.',
+      401
+    );
+  }
+  return requestJson(options);
 }
