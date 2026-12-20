@@ -12,7 +12,11 @@ export default function AppTabs() {
       backgroundColor={colors.background}
       indicatorColor={ACareColors.primaryLight}
       tintColor={ACareColors.primary}
-      labelStyle={{ selected: { color: ACareColors.primary } }}>
+      labelVisibilityMode="labeled"
+      labelStyle={{
+        default: { fontSize: 10 },
+        selected: { color: ACareColors.primary, fontSize: 10 },
+      }}>
 
       {/* ── Tab 1: Home ──────────────────────────────────── */}
       <NativeTabs.Trigger name="index">
