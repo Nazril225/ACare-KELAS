@@ -13,12 +13,13 @@
  *  - Setelah login sukses, tidak perlu navigasi manual — guard `Stack.Protected`
  *    pada layout root otomatis memindahkan ke area peran sesi.
  *
- * Tampilan: sapaan dalam panel biru muda yang sederhana; formulir dan daftar
- * akun contoh tetap ringkas. Hanya styling — alur login tidak diubah.
+ * Tampilan: sapaan dalam panel biru muda yang sederhana, dengan daftar akun
+ * contoh berisi ikon peran dan email. Hanya styling — alur login tidak diubah.
  */
 
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -37,10 +38,18 @@ import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 import { UserRole } from '@/types/acare';
 
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
 const ROLE_LABELS: Record<UserRole, string> = {
   customer: 'Customer',
   admin: 'Admin',
   technician: 'Teknisi',
+};
+
+const ROLE_ICONS: Record<UserRole, IconName> = {
+  customer: 'person-outline',
+  admin: 'shield-outline',
+  technician: 'construct-outline',
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -173,12 +182,17 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.demoTitle}>Akun Contoh</Text>
-          <Text style={styles.demoHint}>
-            Password demo berlaku untuk semua akun — lihat{' '}
-            <Text style={styles.demoHintStrong}>README</Text> (sengaja tidak
-            disimpan sebagai plaintext di aplikasi).
-          </Text>
+          <View style={styles.cardHeaderRow}>
+            <View style={styles.cardHeaderText}>
+              <Text style={styles.cardTitle}>Akun Contoh</Text>
+              <Text style={styles.demoHint}>
+                Ketuk untuk mengisi email otomatis. Password demo berlaku untuk
+                semua akun — lihat README (sengaja tidak disimpan sebagai
+                plaintext di aplikasi).
+              </Text>
+            </View>
+            <Ionicons name="people-outline" size={18} color={ACareColors.primary} />
+          </View>
           {DEMO_ACCOUNT_RECORDS.map((account) => (
             <TouchableOpacity
               key={account.id}
@@ -187,15 +201,24 @@ export default function LoginScreen() {
               onPress={() => setEmail(account.email)}
               accessibilityRole="button"
               accessibilityLabel={`Isi email ${account.email}`}>
-              <Text style={styles.demoRole}>
-                {ROLE_LABELS[account.role]}
-              </Text>
-              <Text style={styles.demoEmail}>{account.email}</Text>
+              <View style={styles.demoIcon}>
+                <Ionicons
+                  name={ROLE_ICONS[account.role]}
+                  size={16}
+                  color={ACareColors.primaryDark}
+                />
+              </View>
+              <View style={styles.demoText}>
+                <Text style={styles.demoRole}>{ROLE_LABELS[account.role]}</Text>
+                <Text style={styles.demoEmail}>{account.email}</Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={16}
+                color={ACareColors.slate400}
+              />
             </TouchableOpacity>
           ))}
-          <Text style={styles.demoEmailSetup}>
-            isi otomatis dengan memilih akun di atas
-          </Text>
         </View>
 
         <TouchableOpacity
@@ -307,8 +330,19 @@ const styles = StyleSheet.create({
     color: ACareColors.white,
   },
 
-  demoTitle: {
-    fontSize: 13,
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 2,
+  },
+  cardHeaderText: {
+    flex: 1,
+    gap: 4,
+  },
+  cardTitle: {
+    fontSize: 15,
     fontWeight: '800',
     color: ACareColors.slate900,
   },
@@ -317,31 +351,36 @@ const styles = StyleSheet.create({
     color: ACareColors.slate500,
     lineHeight: 16,
   },
-  demoHintStrong: {
-    fontWeight: '800',
-    color: ACareColors.primary,
-  },
   demoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
     borderTopWidth: 1,
     borderTopColor: ACareColors.slate100,
     paddingTop: 10,
+    paddingBottom: 2,
+  },
+  demoIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: ACareColors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  demoText: {
+    flex: 1,
+    gap: 2,
   },
   demoRole: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
     color: ACareColors.slate600,
   },
   demoEmail: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
     color: ACareColors.primaryDark,
-  },
-  demoEmailSetup: {
-    fontSize: 11,
-    color: ACareColors.slate400,
   },
 
   footnote: {
