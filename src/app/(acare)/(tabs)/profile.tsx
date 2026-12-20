@@ -29,6 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
+import { registerPushToken } from '@/services/push-token-service';
 import { UserRole } from '@/types/acare';
 
 const BOTTOM_NAV_HEIGHT = 80;
@@ -45,6 +46,9 @@ export default function ProfileScreen() {
   const [permissionStatus, setPermissionStatus] = useState<string>('Belum dicek');
   const [expoPushToken, setExpoPushToken] = useState<string>('');
   const [tokenMessage, setTokenMessage] = useState<string>('');
+  const [serverRegistration, setServerRegistration] = useState<string>(
+    'Belum didaftarkan'
+  );
   const [lastNotification, setLastNotification] = useState<string>('Belum ada notifikasi diterima.');
   const [draftName, setDraftName] = useState<string | null>(null);
   const profileNameInput = draftName ?? currentUser.name;
@@ -108,7 +112,26 @@ export default function ProfileScreen() {
         : (await Notifications.getExpoPushTokenAsync()).data;
 
       setExpoPushToken(token);
-      setTokenMessage('Token berhasil didapat dan siap dikirim/disimpan ke server.');
+
+      // Selesaikan Task 01: token benar-benar dikirim (atau dinyatakan simulasi).
+      const registration = await registerPushToken(token);
+      if (!registration.result.ok) {
+        setServerRegistration(
+          `${registration.result.status} · ${registration.result.error.message}`
+        );
+        setTokenMessage('Registrasi ke server gagal. Periksa status di bawah.');
+        return;
+      }
+      setServerRegistration(
+        registration.source === 'server'
+          ? `Tersimpan di server (${registration.result.status})`
+          : 'SIMULASI LOKAL — belum dikirim ke server'
+      );
+      setTokenMessage(
+        registration.source === 'server'
+          ? 'Token berhasil dikirim dan disimpan di server aplikasi.'
+          : 'Token didapat, tetapi backend belum dikonfigurasi (simulasi lokal).'
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setPermissionStatus('Gagal');
@@ -305,6 +328,13 @@ export default function ProfileScreen() {
           <Text style={styles.infoLabel}>Expo Push Token</Text>
           <Text style={styles.addressValue}>{expoPushToken || 'Belum terdaftar'}</Text>
           {tokenMessage ? <Text style={styles.noteText}>{tokenMessage}</Text> : null}
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.infoBlock}>
+          <Text style={styles.infoLabel}>Registrasi Token ke Server</Text>
+          <Text style={styles.infoValue}>{serverRegistration}</Text>
         </View>
 
         <View style={styles.divider} />
