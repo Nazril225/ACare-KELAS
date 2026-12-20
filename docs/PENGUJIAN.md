@@ -207,3 +207,39 @@ dijalankan untuk menaikkan status Week 7 dan kesiapan kamera dari
 - Week 7: implementasi kode **PASS**; pembacaan sensor, getaran, dan kamera
   pada perangkat fisik **UNVERIFIED** sampai langkah Bagian 6 dijalankan.
 - Modul 4–7: **SOURCE GAP**.
+
+## 11. Langkah Uji di HP (Week 3/5/6/10/11/12)
+
+Kode sudah lengkap, tetapi beberapa bukti di bawah **masih harus dijalankan di
+perangkat fisik**. Expo Go tidak cukup untuk Face ID dan geofence latar
+belakang — pakai development build:
+
+```bash
+npx expo start --dev-client
+```
+
+Pindai QR memakai aplikasi **development build ACare**, bukan Expo Go. Build
+native dibuat dengan `eas build --profile development --platform android`
+(atau `ios`) agar plugin `expo-local-authentication`, `expo-location`, dan
+`expo-notifications` benar-benar terpasang.
+
+| Minggu | Langkah uji | Yang harus terlihat |
+| --- | --- | --- |
+| Week 3 | Settings → **Keamanan** → aktifkan PIN 4–8 digit, lalu tekan **Buka Kunci dengan Biometrik**. Daftarkan Face ID/sidik jari di pengaturan HP lebih dulu. | Status PIN `aktif`; prompt biometrik OS muncul dan berhasil. Jika hardware tidak ada, tombol disable dan teks jujur "tidak tersedia". |
+| Week 5 | Login → Settings → **Protected API** → **Uji Request dengan Token**, lalu **Keluar** dan ulangi. | Token dikirim sebagai `Authorization: Bearer <token>`; sukses menampilkan 200 + profil. Setelah logout, respons `401 UNAUTHORIZED`. Tanpa `EXPO_PUBLIC_API_URL`, status diberi label **simulasi lokal**. |
+| Week 6 | Matikan internet → Settings → **Koneksi** → tekan **Coba Lagi**; nyalakan lagi. | Teks "Tidak ada koneksi internet. Periksa koneksi Anda dan coba lagi." → lalu "Terhubung (WIFI/CELLULAR)". Mode simulasi tetap bisa diuji lewat menu avatar. |
+| Week 10 | Booking → **Ambil Lokasi Saat Ini** → **Aktifkan Geofence Latar Belakang**. Saat diminta izin, pilih **Always / Always Allow / Izinkan sepanjang waktu**. Keluar lalu masuk area kampus `-7.9666, 112.6326` radius 500 m. | Status "Geofence aktif"; notifikasi lokal judul **ACare** muncul saat masuk area. Tekan **Matikan Geofence** setelah uji agar GPS tidak terus aktif. |
+| Week 11 | Profile → **Register Device / Ambil Token** → **Kirim Notifikasi Uji** → **Kirim via Expo Push API**. Uji juga saat app foreground, background, dan ditutup; ketuk notifikasinya. | Expo Push Token tampil; baris **Registrasi Token ke Server** berubah dari "Belum didaftarkan" menjadi "Tersimpan di server" (atau jujur "SIMULASI LOKAL" bila backend belum ada). Ketukan notifikasi membuka halaman orders. |
+| Week 12 | Settings → ubah nama → buka Home dan Profile → toggle "Tampilkan nama lengkap" → tutup dan buka ulang aplikasi. | Nama yang sama tampil di ketiga halaman; preferensi tetap aktif setelah restart (AsyncStorage). |
+
+Cara mengecek bukti:
+
+- **Android:** `adb logcat | grep -i -E 'ACare|TaskManager|Expo'`, dan lihat
+  panel notifikasi untuk notifikasi geofence/push.
+- **iOS:** buka **Console.app**, filter proses `ACare`, lalu lihat notifikasi di
+  Notification Center.
+- Pastikan kanal Android **Area Layanan ACare** aktif agar notifikasi geofence
+  tidak disenyapkan.
+
+Tabel ini sengaja belum berisi status PASS: pengisiannya menjadi bukti runtime
+yang dilakukan di HP.

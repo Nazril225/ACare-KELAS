@@ -107,6 +107,21 @@ Konfigurasi izin: `app.json` (`expo-camera`, `expo-sensors`)
 | Kamera: izin, preview, ambil foto | PASS (kode) / UNVERIFIED (perangkat) | `useCameraPermissions`, `CameraView`, `takePictureAsync`, preview hasil foto. |
 | Pengujian fisik iPhone/Android | UNVERIFIED | Tidak ada perangkat fisik di lingkungan ini. Langkah manual ada di `docs/PENGUJIAN.md`. |
 
+## Week 3/5/6/10/11/12 — Kelengkapan Materi
+
+Status `PASS (kode)` berarti implementasi lolos lint, TypeScript mobile, config
+Expo, dan export web. `UNVERIFIED (perangkat)` menunggu langkah di
+`docs/PENGUJIAN.md` bagian 11.
+
+| Area | Status | Bukti |
+| --- | --- | --- |
+| Week 3 — PIN & biometrik | PASS (kode) / UNVERIFIED (perangkat) | `pin-service.ts` menyimpan salt + `SHA256(salt+PIN)` di SecureStore; `biometric-service.ts` memakai `expo-local-authentication` dan jujur bila tidak tersedia. UI di Settings. |
+| Week 5 — Token & protected API | PASS (kode) / UNVERIFIED (perangkat) | `http-client.ts` menyisipkan `Authorization: Bearer` otomatis; `protected-api.ts` memakai `GET /auth/me` dan menolak 401 tanpa token; logout menghapus token. |
+| Week 6 — Offline, timeout, retry | PASS (kode) / UNVERIFIED (perangkat) | `use-network-status.ts` memakai `getNetworkStateAsync` + `addNetworkStateListener` + cleanup; UI offline dan tombol retry di Settings. Simulasi offline/server-error tetap ada di menu akun. |
+| Week 10 — GPS, peta, geofence | PASS (kode) / UNVERIFIED (perangkat) | Booking menampilkan koordinat, akurasi, peta, dan reverse geocoding. `geofence-service.ts` memakai TaskManager + region radius 500 m + notifikasi saat Enter; tombol aktif/matikan tersedia. Perlu development build. |
+| Week 11 — Push notification | PASS (kode) / UNVERIFIED (perangkat) | Push token didapat di Profile lalu dikirim via `push-token-service.ts` dengan Bearer; fallback lokal diberi label simulasi. Foreground/background/terminated dan tap deep link masih perlu diuji di HP. |
+| Week 12 — State & lifecycle | PASS (kode) / UNVERIFIED (perangkat) | Settings, Home, dan Profile memakai satu `ACareContext`; preferensi nama lengkap dipersistenkan AsyncStorage dan di-hydrate saat restart. |
+
 ## Regresi ACare Existing
 
 | Area | Status | Bukti |
@@ -115,7 +130,7 @@ Konfigurasi izin: `app.json` (`expo-camera`, `expo-sensors`)
 | Booking customer | PASS | Tombol “Pesan Layanan” membuka langkah 1 booking dan menampilkan daftar layanan. |
 | Dashboard admin/teknisi | PASS | Ringkasan pesanan admin (6 pesanan) dan teknisi (2 pesanan) tampil. |
 | Data/flow ACare existing | PASS (smoke) | `tsc`, lint sumber, dan export web lolos; tidak ada penghapusan fitur. Uji end-to-end seluruh status pesanan belum dilakukan. |
-| Adapter HTTP ACare | PASS | Masih stub dan tidak diaktifkan; Modul 3 memakai service DummyJSON terpisah. |
+| Adapter HTTP ACare | PASS | Masih stub untuk data ACare; Week 5 menambahkan Bearer + `GET /auth/me` bila `EXPO_PUBLIC_API_URL` diset. Modul 3 tetap memakai service DummyJSON terpisah. |
 
 ## Modul 4–7
 
