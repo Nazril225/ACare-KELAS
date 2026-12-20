@@ -26,7 +26,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Location from 'expo-location';
 
+import LocationMap from '@/components/acare/location-map';
 import { StatusBadge } from '@/components/acare/status-badge';
 import { COMMON_COMPLAINTS, SERVICES_DATA, TIME_SLOTS } from '@/constants/acare-data';
 import { ACareColors } from '@/constants/theme';
@@ -120,6 +122,46 @@ const PAYMENT_METHODS: PaymentMethod[] = [
   'QRIS',
 ];
 
+// Area layanan contoh (Week 10 - Slide 10: area kampus, radius 500 m).
+const SERVICE_AREA = {
+  latitude: -7.9666,
+  longitude: 112.6326,
+  radius: 500,
+};
+
+/** Ubah hasil reverse geocoding menjadi alamat yang bisa dibaca. */
+function formatGeocodedAddress(place: Location.LocationGeocodedAddress): string {
+  const parts = [
+    place.streetNumber,
+    place.street,
+    place.subregion,
+    place.district,
+    place.city,
+    place.region,
+    place.postalCode,
+  ].filter((part): part is string => Boolean(part));
+
+  return parts.join(', ') || place.formattedAddress || place.name || '';
+}
+
+/** Jarak antar dua koordinat dalam meter (Haversine). */
+function distanceInMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const toRad = (value: number) => (value * Math.PI) / 180;
+  const earthRadius = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+
+  return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 // ─── Komponen Utama ───────────────────────────────────────────────────────────
 
 export default function BookingScreen() {
@@ -164,6 +206,15 @@ export default function BookingScreen() {
   // Metode Pembayaran
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Tunai ke Teknisi');
 
+  // Lokasi perangkat (Week 10 - Task 01/02/03)
+  const [currentLocation, setCurrentLocation] = useState<{
+    latitude: number;
+    longitude: number;
+    accuracy: number | null;
+  } | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
   // Order yang baru dibuat (untuk step success)
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
 
@@ -186,6 +237,19 @@ export default function BookingScreen() {
 
   // ── Hitung Harga Total ──────────────────────────────────────────────────────
   const totalPrice = selectedService.price * acUnitsCount;
+
+  // Geofencing sederhana: cek apakah lokasi berada di dalam area layanan.
+  const isInServiceArea = useMemo(() => {
+    if (!currentLocation) return null;
+    return (
+      distanceInMeters(
+        currentLocation.latitude,
+        currentLocation.longitude,
+        SERVICE_AREA.latitude,
+        SERVICE_AREA.longitude,
+      ) <= SERVICE_AREA.radius
+    );
+  }, [currentLocation]);
 
   // ── Validasi Form ───────────────────────────────────────────────────────────
   function validateForm(): boolean {
@@ -219,6 +283,39 @@ export default function BookingScreen() {
   }
 
   // ── Handlers ────────────────────────────────────────────────────────────────
+  async function handleGetCurrentLocation() {
+    if (isLocating) return;
+    setIsLocating(true);
+    setLocationError(null);
+
+    try {
+      // 1. Minta izin akses lokasi (foreground).
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setLocationError('Izin lokasi ditolak. Fitur berbasis lokasi tidak aktif.');
+        return;
+      }
+
+      // 2. Ambil lokasi saat ini.
+      const loc = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const { latitude, longitude, accuracy } = loc.coords;
+      setCurrentLocation({ latitude, longitude, accuracy });
+
+      // 3. Reverse geocoding: koordinat -> alamat, isi field alamat.
+      const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
+      if (place) {
+        const formatted = formatGeocodedAddress(place);
+        if (formatted) setAddress(formatted);
+      }
+    } catch {
+      setLocationError('Gagal mengambil lokasi. Silakan coba lagi.');
+    } finally {
+      setIsLocating(false);
+    }
+  }
+
   function handleGoToReview() {
     if (!validateForm()) {
       scrollViewRef.current?.scrollTo({ y: 0, animated: true });
@@ -530,6 +627,51 @@ export default function BookingScreen() {
           <Text style={styles.sectionHelper}>
             Alamat jelas agar teknisi dapat menemukan lokasi dengan cepat
           </Text>
+
+          {/* Lokasi: GPS + Peta + Geofencing (Week 10) */}
+          <TouchableOpacity
+            style={[styles.locationButton, isLocating && styles.locationButtonDisabled]}
+            disabled={isLocating}
+            onPress={handleGetCurrentLocation}
+            accessibilityRole="button"
+            accessibilityLabel="Ambil lokasi saat ini">
+            <Text style={styles.locationButtonText}>
+              {isLocating ? '⏳ Mengambil lokasi...' : '📍 Ambil Lokasi Saat Ini'}
+            </Text>
+          </TouchableOpacity>
+
+          {locationError && <Text style={styles.fieldError}>{locationError}</Text>}
+
+          {currentLocation && (
+            <View style={styles.locationResult}>
+              <View style={styles.locationInfoRow}>
+                <Text style={styles.locationInfoText}>
+                  Latitude: {currentLocation.latitude.toFixed(4)}
+                </Text>
+                <Text style={styles.locationInfoText}>
+                  Longitude: {currentLocation.longitude.toFixed(4)}
+                </Text>
+                <Text style={styles.locationInfoText}>
+                  Akurasi: ±{currentLocation.accuracy != null ? Math.round(currentLocation.accuracy) : '-'} m
+                </Text>
+              </View>
+
+              <LocationMap
+                latitude={currentLocation.latitude}
+                longitude={currentLocation.longitude}
+              />
+
+              <Text
+                style={[
+                  styles.geofenceText,
+                  isInServiceArea ? styles.geofenceInside : styles.geofenceOutside,
+                ]}>
+                {isInServiceArea
+                  ? '✓ Anda berada di area layanan ACare'
+                  : '✗ Di luar area layanan ACare'}
+              </Text>
+            </View>
+          )}
 
           <TextInput
             style={[styles.input, styles.textArea, errors.address && styles.inputError]}
@@ -1240,6 +1382,47 @@ const styles = StyleSheet.create({
   textArea: {
     minHeight: 70,
     textAlignVertical: 'top',
+  },
+
+  // ── Lokasi (Week 10) ───────────────────────────────────────────────────────
+  locationButton: {
+    backgroundColor: ACareColors.primaryLight,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  locationButtonDisabled: {
+    opacity: 0.6,
+  },
+  locationButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ACareColors.primaryDark,
+  },
+  locationResult: {
+    gap: 8,
+    marginBottom: 12,
+  },
+  locationInfoRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  locationInfoText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: ACareColors.slate600,
+  },
+  geofenceText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  geofenceInside: {
+    color: '#047857',
+  },
+  geofenceOutside: {
+    color: '#B45309',
   },
   inputSubLabel: {
     fontSize: 12,
