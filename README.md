@@ -23,7 +23,7 @@ Password demo berlaku untuk semua akun: **`acare-2026`**
 
 ### Catatan penting
 
-- Fitur **"Ganti Peran"** (menu akun) adalah pratinjau **demo terpisah dari autentikasi** — mengubah tampilan area, bukan login, bukan otorisasi. Pratinjau teknisi memakai identitas tetap `tech-1`.
+- Fitur **"Ganti Peran"** (menu akun) adalah pratinjau **demo terpisah dari autentikasi** — mengubah tampilan area, bukan login, bukan otorisasi. Pratinjau lintas peran hanya untuk akun admin; customer/teknisi hanya melihat perannya sendiri. Pratinjau teknisi memakai identitas tetap `tech-1`.
 - Di **web**, sesi bersifat sementara (in-memory): refresh halaman akan mengembalikan ke layar login.
 
 ## 🌐 Fondasi HTTP Client (Fase 6.0)

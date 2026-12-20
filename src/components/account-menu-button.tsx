@@ -7,6 +7,8 @@
  *    identitas `tech-1` (keputusan Fase 5A), sehingga tidak ada lagi langkah
  *    pemilihan teknisi.
  *  - Ditampilkan hanya bila `demoMode` aktif (`DEMO_MODE`).
+ *  - Pratinjau lintas peran hanya untuk akun admin; customer/teknisi hanya
+ *    mendapat opsi peran sesinya sendiri.
  *  - Baris "Kembali ke peran akun" mereset pratinjau (`setDemoViewRole(null)`).
  *  - Baris "Keluar" memanggil `logout()`.
  *
@@ -90,7 +92,14 @@ export function AccountMenuButton({
   const [open, setOpen] = useState(false);
   const network = useNetworkStatus();
 
+  // Admin boleh pratinjau semua peran; akun lain hanya perannya sendiri.
+  const visibleRoleOptions =
+    sessionRole === 'admin'
+      ? ROLE_OPTIONS
+      : ROLE_OPTIONS.filter((option) => option.role === sessionRole);
+
   function pickDemoRole(nextRole: UserRole) {
+    if (sessionRole !== 'admin' && nextRole !== sessionRole) return;
     setDemoViewRole(nextRole);
     setOpen(false);
   }
@@ -151,7 +160,7 @@ export function AccountMenuButton({
 
             {demoMode ? (
               <>
-                {ROLE_OPTIONS.map((option) => {
+                {visibleRoleOptions.map((option) => {
                   const isActive = role === option.role;
                   return (
                     <TouchableOpacity

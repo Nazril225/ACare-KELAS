@@ -372,12 +372,21 @@ export function ACareProvider({ children }: ACareProviderProps) {
     setSimulationModeState(getSimulationMode());
   }, []);
 
-  const setDemoViewRole = useCallback((nextRole: UserRole | null) => {
-    setDemoViewRoleState(nextRole);
-    // Pratinjau teknisi memakai identitas demo tetap (tech-1); juga dipakai
-    // saat pengguna terautentikasi sebagai teknisi agar identitas konsisten.
-    setDemoViewTechnicianId(nextRole === 'technician' ? DEMO_TECHNICIAN_ID : null);
-  }, []);
+  const setDemoViewRole = useCallback(
+    (nextRole: UserRole | null) => {
+      // Pratinjau lintas peran hanya untuk akun admin. Customer/teknisi tetap
+      // terkunci pada peran sesinya; `null` (kembali ke peran akun) selalu boleh.
+      const ownerRole = session?.role ?? null;
+      if (ownerRole !== 'admin' && nextRole !== null && nextRole !== ownerRole) {
+        return;
+      }
+      setDemoViewRoleState(nextRole);
+      // Pratinjau teknisi memakai identitas demo tetap (tech-1); juga dipakai
+      // saat pengguna terautentikasi sebagai teknisi agar identitas konsisten.
+      setDemoViewTechnicianId(nextRole === 'technician' ? DEMO_TECHNICIAN_ID : null);
+    },
+    [session]
+  );
 
   const setSimulationMode = useCallback((mode: SimulationMode) => {
     applySimulationMode(mode);
