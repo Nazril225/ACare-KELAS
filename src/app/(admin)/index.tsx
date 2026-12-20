@@ -326,6 +326,10 @@ const styles = StyleSheet.create({
     backgroundColor: ACareColors.slate50,
   },
   content: {
+    // Week 14: batasi lebar konten agar tata letak tetap nyaman di tablet.
+    width: '100%',
+    maxWidth: 900,
+    alignSelf: 'center',
     paddingHorizontal: 16,
     gap: 20,
   },

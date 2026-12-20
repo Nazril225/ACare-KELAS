@@ -1,16 +1,23 @@
 {
   "expo": {
-    "name": "project_mobile",
+    "name": "ACare",
     "slug": "project_mobile",
     "version": "1.0.0",
+    "description": "Aplikasi mobile ACare untuk mengelola layanan dan pesanan servis AC.",
+    "githubUrl": "https://github.com/Nazril225/ACare-KELAS",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "projectmobile",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "com.acare.kelas",
+      "buildNumber": "1",
+      "supportsTablet": true,
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.acare.kelas",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -20,6 +27,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
+      "name": "ACare",
       "output": "static",
       "favicon": "./assets/images/favicon.png"
     },

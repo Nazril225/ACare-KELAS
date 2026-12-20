@@ -49,14 +49,34 @@ export function RequestState({
     return null;
   }
 
-  const offline = isOffline || errorCode === 'NETWORK_ERROR' || errorMessage?.toLowerCase().includes('jaringan') || errorMessage?.toLowerCase().includes('koneksi');
-  const serverErr = isServerError || errorCode === 'SERVER_ERROR';
+  // Task Week 14: klasifikasi error dibuat lebih lengkap agar pesan yang
+  // ditampilkan tetap aman dan pengguna tahu langkah pemulihannya (retry).
+  const code = errorCode ?? '';
+  const offline =
+    isOffline ||
+    code === 'NETWORK_ERROR' ||
+    code === 'TIMEOUT' ||
+    errorMessage?.toLowerCase().includes('jaringan') ||
+    errorMessage?.toLowerCase().includes('koneksi');
+  const invalid = code === 'VALIDATION_ERROR' || code === 'NOT_FOUND';
+  const sessionExpired = code === 'UNAUTHORIZED';
+  const serverErr =
+    isServerError || code === 'SERVER_ERROR' || code === 'CONFLICT';
+
+  let title = 'Terjadi kesalahan';
+  if (offline) {
+    title = 'Tidak ada koneksi';
+  } else if (invalid) {
+    title = 'Data belum dapat ditampilkan';
+  } else if (sessionExpired) {
+    title = 'Sesi berakhir';
+  } else if (serverErr) {
+    title = 'Gagal memuat data';
+  }
 
   return (
     <View style={[styles.container, styles.card]}>
-      <Text style={styles.title}>
-        {offline ? 'Tidak ada koneksi' : serverErr ? 'Gagal memuat data' : 'Terjadi kesalahan'}
-      </Text>
+      <Text style={styles.title}>{title}</Text>
       {errorMessage ? <Text style={styles.message}>{errorMessage}</Text> : null}
       {staleMessage ? <Text style={styles.stale}>{staleMessage}</Text> : null}
       {onRetry ? (
