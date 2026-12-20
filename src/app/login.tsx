@@ -259,13 +259,13 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   brand: {
-    fontSize: 14,
+    fontSize: 26,
     fontWeight: '800',
     letterSpacing: 0.5,
     color: ACareColors.primaryDark,
   },
   title: {
-    fontSize: 30,
+    fontSize: 18,
     fontWeight: '800',
     color: ACareColors.slate900,
   },
