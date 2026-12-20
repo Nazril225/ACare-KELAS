@@ -163,6 +163,7 @@ export function toOrderDTO(m: Order): OrderDTO {
     address: m.address,
     address_note: m.addressNote,
     complaints: m.complaints,
+    photo_uri: m.photoUri,
     status: m.status,
     technician_id: m.technicianId,
     technician_name: m.technicianName,
@@ -224,6 +225,7 @@ export function toOrder(d: OrderDTO): Order {
     address: d.address,
     addressNote: d.address_note,
     complaints: d.complaints,
+    photoUri: d.photo_uri,
     status: d.status as OrderStatus,
     technicianId: d.technician_id,
     technicianName: d.technician_name,
@@ -291,6 +293,7 @@ export function isOrderDTO(value: unknown): value is OrderDTO {
     isString(value.address) &&
     isOptionalString(value.address_note) &&
     isString(value.complaints) &&
+    isOptionalString(value.photo_uri) &&
     isOneOf(value.status, ORDER_STATUSES) &&
     isOptionalString(value.technician_id) &&
     isOptionalString(value.technician_name) &&

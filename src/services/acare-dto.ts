@@ -61,6 +61,7 @@ export interface OrderDTO {
   address: string;
   address_note?: string;
   complaints: string;
+  photo_uri?: string;
   status: string;
   technician_id?: string;
   technician_name?: string;
@@ -89,6 +90,7 @@ export interface CreateOrderDTO {
   address: string;
   address_note?: string;
   complaints: string;
+  photo_uri?: string;
   payment_method: string;
   ac_units_count: number;
 }

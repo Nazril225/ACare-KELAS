@@ -15,6 +15,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -28,6 +29,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 
+import AcPhotoPicker from '@/components/acare/ac-photo-picker';
 import LocationMap from '@/components/acare/location-map';
 import { StatusBadge } from '@/components/acare/status-badge';
 import { COMMON_COMPLAINTS, SERVICES_DATA, TIME_SLOTS } from '@/constants/acare-data';
@@ -201,6 +203,9 @@ export default function BookingScreen() {
 
   // Keluhan
   const [complaints, setComplaints] = useState<string>('');
+
+  // Foto unit AC (opsional) — memakai komponen kamera yang sama dengan Sensor & Kamera
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
 
   // Metode Pembayaran
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Tunai ke Teknisi');
@@ -379,6 +384,7 @@ export default function BookingScreen() {
         address: address.trim(),
         addressNote: addressNote.trim() ? addressNote.trim() : undefined,
         complaints: complaints.trim(),
+        photoUri: photoUri ?? undefined,
         acUnitsCount,
         paymentMethod,
       });
@@ -795,10 +801,26 @@ export default function BookingScreen() {
           {errors.complaints && <Text style={styles.fieldError}>{errors.complaints}</Text>}
         </View>
 
-        {/* 7. Metode Pembayaran */}
+        {/* 7. Foto AC (Opsional) — kamera yang sama dengan halaman Sensor & Kamera */}
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>7. Metode Pembayaran</Text>
+            <Text style={styles.sectionTitle}>7. Foto AC (Opsional)</Text>
+          </View>
+          <Text style={styles.sectionHelper}>
+            Ambil foto unit AC yang ingin diperbaiki agar teknisi lebih mudah menemukannya.
+          </Text>
+          <AcPhotoPicker
+            value={photoUri}
+            onChange={setPhotoUri}
+            captureLabel="Ambil Foto AC"
+            note="Foto tersimpan di perangkat ini (demo), belum diunggah ke server."
+          />
+        </View>
+
+        {/* 8. Metode Pembayaran */}
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>8. Metode Pembayaran</Text>
           </View>
           <Text style={styles.sectionHelper}>
             Pembayaran dapat dilakukan setelah teknisi tiba atau servis selesai
@@ -928,6 +950,24 @@ export default function BookingScreen() {
             <Text style={styles.reviewLabel}>Keluhan AC</Text>
             <View style={styles.reviewValueRight}>
               <Text style={styles.reviewValueMain}>{complaints}</Text>
+            </View>
+          </View>
+
+          <View style={styles.reviewDivider} />
+
+          {/* Foto AC */}
+          <View style={styles.reviewRow}>
+            <Text style={styles.reviewLabel}>Foto AC</Text>
+            <View style={styles.reviewValueRight}>
+              {photoUri ? (
+                <Image
+                  source={{ uri: photoUri }}
+                  style={styles.reviewPhoto}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Text style={styles.reviewValueSub}>Tidak ada foto</Text>
+              )}
             </View>
           </View>
 
@@ -1664,6 +1704,14 @@ const styles = StyleSheet.create({
     color: ACareColors.slate500,
     marginTop: 2,
     textAlign: 'right',
+  },
+  reviewPhoto: {
+    width: 100,
+    height: 76,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: ACareColors.slate200,
+    backgroundColor: ACareColors.slate100,
   },
   reviewDivider: {
     height: 1,

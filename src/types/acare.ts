@@ -117,6 +117,8 @@ export interface Order {
   addressNote?: string;
   /** Deskripsi keluhan AC yang disampaikan pelanggan. */
   complaints: string;
+  /** URI foto unit AC dari perangkat pelanggan (opsional, mock/demo). */
+  photoUri?: string;
   /** Status pengerjaan saat ini. */
   status: OrderStatus;
   /** ID teknisi yang ditugaskan (opsional, diisi oleh admin). */
@@ -160,6 +162,8 @@ export interface BookingFormData {
   addressNote?: string;
   /** Deskripsi keluhan yang diinput oleh pelanggan. */
   complaints: string;
+  /** URI foto unit AC yang dipotret pelanggan (opsional). */
+  photoUri?: string;
   /** Jumlah unit AC yang akan diservis. */
   acUnitsCount: number;
   /** Metode pembayaran yang dipilih pelanggan. */

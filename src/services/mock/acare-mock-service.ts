@@ -204,6 +204,7 @@ export const mockOrders = {
       address: input.address,
       address_note: input.address_note,
       complaints: input.complaints,
+      photo_uri: input.photo_uri,
       status: 'Menunggu Konfirmasi',
       payment_method: input.payment_method,
       payment_status: 'Belum Bayar',

@@ -4,7 +4,8 @@
  * Halaman demo terisolasi untuk menampilkan pembacaan Accelerometer (X, Y, Z)
  * secara real-time, mendeteksi guncangan (shake) dengan threshold + cooldown,
  * dan memberikan umpan balik getaran menggunakan Vibration API.
- * Juga menambahkan demo Sensor Kamera (Week 7) menggunakan expo-camera.
+ * Juga menampilkan demo Sensor Kamera (Week 7) lewat komponen bersama
+ * `AcPhotoPicker` yang dipakai pula saat customer memesan layanan AC.
  *
  * Route: /sensor-demo
  * Tidak mengubah fitur existing ACare.
@@ -12,8 +13,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -24,8 +23,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Accelerometer } from 'expo-sensors';
-import { CameraView, useCameraPermissions } from 'expo-camera';
 
+import AcPhotoPicker from '@/components/acare/ac-photo-picker';
 import { ACareColors } from '@/constants/theme';
 
 const DEFAULT_UPDATE_INTERVAL_MS = 100;
@@ -58,13 +57,8 @@ export default function SensorDemoScreen() {
   const isMonitoringRef = useRef<boolean>(isMonitoring);
   const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Camera state
-  const cameraRef = useRef<CameraView>(null);
-  const [permission, requestPermission] = useCameraPermissions();
-  const [cameraReady, setCameraReady] = useState<boolean>(false);
-  const [isTakingPhoto, setIsTakingPhoto] = useState<boolean>(false);
+  // Foto kamera — komponennya dipakai bersama dengan alur pesan customer.
   const [photoUri, setPhotoUri] = useState<string | null>(null);
-  const [cameraError, setCameraError] = useState<string | null>(null);
 
   useEffect(() => {
     isMonitoringRef.current = isMonitoring;
@@ -252,59 +246,6 @@ export default function SensorDemoScreen() {
 
   const format = (n: number) => n.toFixed(3);
 
-  const handleRequestCameraPermission = useCallback(async () => {
-    setCameraError(null);
-    try {
-      const result = await requestPermission();
-      if (!result.granted) {
-        setCameraError('Izin kamera ditolak. Aktifkan izin kamera di pengaturan perangkat untuk menggunakan fitur ini.');
-      }
-    } catch (e) {
-      console.log('[SensorDemo] Camera permission error:', e);
-      setCameraError('Terjadi kesalahan saat meminta izin kamera.');
-    }
-  }, [requestPermission]);
-
-  const handleTakePhoto = useCallback(async () => {
-    if (isTakingPhoto) return;
-    if (!permission?.granted) {
-      setCameraError('Izin kamera belum diberikan.');
-      return;
-    }
-    if (!cameraRef.current) {
-      setCameraError('Kamera belum siap.');
-      return;
-    }
-    setCameraError(null);
-    setIsTakingPhoto(true);
-    try {
-      const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.8,
-        skipProcessing: false,
-      });
-      if (!mountedRef.current) return;
-      if (photo?.uri) {
-        setPhotoUri(photo.uri);
-      } else {
-        setCameraError('Gagal mengambil foto. Silakan coba lagi.');
-      }
-    } catch (e) {
-      console.log('[SensorDemo] takePictureAsync error:', e);
-      if (mountedRef.current) {
-        setCameraError('Terjadi kesalahan saat mengambil foto.');
-      }
-    } finally {
-      if (mountedRef.current) {
-        setIsTakingPhoto(false);
-      }
-    }
-  }, [isTakingPhoto, permission?.granted]);
-
-  const handleRetakePhoto = useCallback(() => {
-    setCameraError(null);
-    setPhotoUri(null);
-  }, []);
-
   return (
     <ScrollView
       style={styles.container}
@@ -411,94 +352,10 @@ export default function SensorDemoScreen() {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Sensor Kamera</Text>
         <Text style={styles.textSmall}>
-          Demo integrasi expo-camera (SDK 57). Menampilkan preview, izin kamera, ambil foto, dan hasil foto.
+          Demo integrasi expo-camera (SDK 57). Komponen kamera yang sama juga
+          dipakai di alur pesan ACare untuk memotret unit AC.
         </Text>
-
-        {permission === null ? (
-          <View style={styles.cameraStatusRow}>
-            <ActivityIndicator size="small" color={ACareColors.primary} />
-            <Text style={styles.textSmall}>Memeriksa izin kamera...</Text>
-          </View>
-        ) : permission.granted ? (
-          <>
-            {photoUri ? (
-              <View style={styles.photoContainer}>
-                <Image source={{ uri: photoUri }} style={styles.photoPreview} resizeMode="cover" />
-              </View>
-            ) : (
-              <View style={styles.cameraPreviewContainer}>
-                <CameraView
-                  ref={cameraRef}
-                  style={styles.cameraPreview}
-                  facing="back"
-                  onCameraReady={() => {
-                    if (mountedRef.current) {
-                      setCameraReady(true);
-                    }
-                  }}
-                  onMountError={(e) => {
-                    console.log('[SensorDemo] Camera mount error:', e);
-                    if (mountedRef.current) {
-                      setCameraError('Gagal memuat kamera. Perangkat mungkin tidak memiliki kamera atau API kamera tidak didukung.');
-                    }
-                  }}
-                />
-                {!cameraReady ? (
-                  <View style={styles.cameraOverlay}>
-                    <ActivityIndicator size="small" color={ACareColors.white} />
-                    <Text style={styles.cameraOverlayText}>Menyiapkan kamera...</Text>
-                  </View>
-                ) : null}
-              </View>
-            )}
-
-            <TouchableOpacity
-              style={[styles.btn, photoUri ? styles.btnRestart : styles.btnStart]}
-              onPress={photoUri ? handleRetakePhoto : handleTakePhoto}
-              disabled={isTakingPhoto}
-              activeOpacity={0.8}>
-              {isTakingPhoto ? (
-                <View style={styles.btnRow}>
-                  <ActivityIndicator size="small" color={ACareColors.white} />
-                  <Text style={styles.btnText}>Mengambil foto...</Text>
-                </View>
-              ) : (
-                <Text style={styles.btnText}>{photoUri ? 'Ambil Ulang' : 'Ambil Foto'}</Text>
-              )}
-            </TouchableOpacity>
-
-            <Text style={styles.textSmall}>
-              Status proses: {isTakingPhoto ? 'Sedang mengambil foto' : photoUri ? 'Foto berhasil diambil' : cameraReady ? 'Kamera siap' : 'Menunggu kamera siap'}
-            </Text>
-          </>
-        ) : (
-          <>
-            <Text style={styles.textSmall}>
-              Izin kamera diperlukan untuk menampilkan preview dan mengambil foto.
-            </Text>
-            <TouchableOpacity
-              style={[styles.btn, styles.btnStart]}
-              onPress={handleRequestCameraPermission}
-              activeOpacity={0.8}>
-              <Text style={styles.btnText}>Minta Izin Kamera</Text>
-            </TouchableOpacity>
-            {permission?.canAskAgain === false ? (
-              <Text style={styles.textSmall}>
-                Izin tidak dapat diminta lagi dari aplikasi. Buka Pengaturan perangkat untuk mengaktifkan izin kamera.
-              </Text>
-            ) : null}
-          </>
-        )}
-
-        {cameraError ? (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorBannerText}>{cameraError}</Text>
-          </View>
-        ) : null}
-
-        <Text style={styles.textSmall}>
-          Catatan: Dukungan kamera bergantung pada perangkat. Beberapa emulator/simulator mungkin tidak memiliki kamera fisik.
-        </Text>
+        <AcPhotoPicker value={photoUri} onChange={setPhotoUri} />
       </View>
 
       <View style={styles.card}>
@@ -625,66 +482,5 @@ const styles = StyleSheet.create({
     color: ACareColors.white,
     fontWeight: '800',
     fontSize: 13,
-  },
-  btnRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cameraStatusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  cameraPreviewContainer: {
-    width: '100%',
-    height: 220,
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: ACareColors.slate900,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  cameraPreview: {
-    width: '100%',
-    height: '100%',
-  },
-  cameraOverlay: {
-    position: 'absolute',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  cameraOverlayText: {
-    color: ACareColors.white,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  photoContainer: {
-    width: '100%',
-    height: 220,
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: ACareColors.slate100,
-  },
-  photoPreview: {
-    width: '100%',
-    height: '100%',
-  },
-  errorBanner: {
-    backgroundColor: '#FEF2F2',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    padding: 10,
-  },
-  errorBannerText: {
-    fontSize: 12,
-    color: '#991B1B',
-    fontWeight: '700',
   },
 });

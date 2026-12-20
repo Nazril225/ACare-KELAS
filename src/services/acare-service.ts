@@ -105,6 +105,7 @@ function toCreateOrderDTO(input: CreateOrderInput): CreateOrderDTO {
     address: input.address,
     address_note: input.addressNote,
     complaints: input.complaints,
+    photo_uri: input.photoUri,
     payment_method: input.paymentMethod,
     ac_units_count: input.acUnitsCount,
   };

@@ -21,6 +21,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -488,6 +489,19 @@ export default function TechnicianOrderDetailScreen() {
               &quot;{order.complaints}&quot;
             </Text>
           </View>
+          {order.photoUri ? (
+            <>
+              <Text style={styles.acPhotoLabel}>Foto AC dari Pelanggan</Text>
+              <Image
+                source={{ uri: order.photoUri }}
+                style={styles.acPhoto}
+                resizeMode="cover"
+              />
+              <Text style={styles.acPhotoNote}>
+                Foto unit AC yang dikirim saat pemesanan.
+              </Text>
+            </>
+          ) : null}
         </View>
 
         {/* ── 5. Informasi Pembayaran ───────────────────────────────────────── */}
@@ -926,6 +940,26 @@ const styles = StyleSheet.create({
     color: ACareColors.slate700,
     lineHeight: 18,
     fontStyle: 'italic',
+  },
+  acPhotoLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ACareColors.slate700,
+    marginTop: 12,
+  },
+  acPhoto: {
+    width: '100%',
+    height: 180,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: ACareColors.slate200,
+    backgroundColor: ACareColors.slate100,
+    marginTop: 8,
+  },
+  acPhotoNote: {
+    fontSize: 11,
+    color: ACareColors.slate500,
+    marginTop: 6,
   },
 
   // ── Payment Status ──────────────────────────────────────────────────────────
