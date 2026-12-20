@@ -11,8 +11,13 @@
  * Mengambil data riil dari ACareContext via useACare().currentUser dan useACare().orders.
  */
 
-import React, { useMemo } from 'react';
+import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -36,9 +41,108 @@ const ROLE_LABELS: Record<UserRole, string> = {
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { currentUser, orders, role, sessionRole, logout } = useACare();
+  const [permissionStatus, setPermissionStatus] = useState<string>('Belum dicek');
+  const [expoPushToken, setExpoPushToken] = useState<string>('');
+  const [tokenMessage, setTokenMessage] = useState<string>('');
+  const [lastNotification, setLastNotification] = useState<string>('Belum ada notifikasi diterima.');
 
   async function handleLogout() {
     await logout();
+  }
+
+  // Task 03 (Week 11): dengarkan notifikasi saat app foreground.
+  useEffect(() => {
+    const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+      const { title, body, data } = notification.request.content;
+      setLastNotification(
+        `Judul: ${title ?? '-'}\nIsi: ${body ?? '-'}\nData: ${JSON.stringify(data ?? {})}`
+      );
+    });
+
+    return () => {
+      receivedSub.remove();
+    };
+  }, []);
+
+  // Task 01 (Week 11): minta izin, buat channel Android, ambil Expo Push Token.
+  async function handleRegisterNotification() {
+    try {
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('acare-default', {
+          name: 'Pengumuman ACare',
+          importance: AndroidImportance.MAX,
+        });
+      }
+
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      let finalStatus = existingStatus;
+      if (existingStatus !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+
+      setPermissionStatus(finalStatus);
+      if (finalStatus !== 'granted') {
+        setTokenMessage('Izin notifikasi ditolak. Aktifkan izin di pengaturan perangkat.');
+        return;
+      }
+
+      const projectId =
+        Constants?.expoConfig?.extra?.eas?.projectId ?? Constants?.easConfig?.projectId;
+      const token = projectId
+        ? (await Notifications.getExpoPushTokenAsync({ projectId })).data
+        : (await Notifications.getExpoPushTokenAsync()).data;
+
+      setExpoPushToken(token);
+      setTokenMessage('Token berhasil didapat dan siap dikirim/disimpan ke server.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setPermissionStatus('Gagal');
+      setTokenMessage(`Gagal registrasi notifikasi: ${message}`);
+    }
+  }
+
+  // Task 02 (Week 11): kirim notifikasi uji (payload title, body, data).
+  async function handleSendTestNotification() {
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Pengumuman ACare',
+        body: 'Pesanan servis AC Anda sudah dikonfirmasi. Ketuk untuk lihat detail.',
+        data: { url: '/(acare)/(tabs)/orders', source: 'week11-demo' },
+      },
+      trigger: null,
+    });
+    Alert.alert('Notifikasi dikirim', 'Notifikasi uji dijadwalkan/ditampilkan. Coba ketuk notifikasi untuk deep link.');
+  }
+
+  // Task 02 (Week 11): contoh fungsi kirim push ke Expo Push API (server -> provider).
+  async function handleSendExpoPush() {
+    if (!expoPushToken) {
+      Alert.alert('Token belum ada', 'Jalankan Register Device dulu untuk mendapatkan Expo Push Token.');
+      return;
+    }
+
+    try {
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Accept-encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: expoPushToken,
+          title: 'Pengumuman ACare',
+          body: 'Pesanan servis AC Anda sudah dikonfirmasi (dikirim via Expo Push API).',
+          data: { url: '/(acare)/(tabs)/orders', source: 'week11-expo-push' },
+        }),
+      });
+      const result = await response.json();
+      Alert.alert('Respons Expo Push', JSON.stringify(result));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      Alert.alert('Gagal kirim push', message);
+    }
   }
 
   // Hitung ringkasan pesanan customer ini
@@ -147,6 +251,62 @@ export default function ProfileScreen() {
           <Text style={styles.infoLabel}>Alamat Utama Servis</Text>
           <Text style={styles.addressValue}>{currentUser.address}</Text>
         </View>
+      </View>
+
+      {/* ── Week 11: Push Notification ───────────────────────────────────────── */}
+      <View style={styles.sectionCard}>
+        <Text style={styles.sectionTitle}>Notifikasi (Week 11)</Text>
+
+        <View style={styles.infoBlock}>
+          <Text style={styles.infoLabel}>Status izin</Text>
+          <Text style={styles.infoValue}>{permissionStatus}</Text>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.infoBlock}>
+          <Text style={styles.infoLabel}>Expo Push Token</Text>
+          <Text style={styles.addressValue}>{expoPushToken || 'Belum terdaftar'}</Text>
+          {tokenMessage ? <Text style={styles.noteText}>{tokenMessage}</Text> : null}
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.infoBlock}>
+          <Text style={styles.infoLabel}>Notifikasi diterima (foreground)</Text>
+          <Text style={styles.addressValue}>{lastNotification}</Text>
+        </View>
+
+        <TouchableOpacity
+          style={styles.secondaryBtn}
+          activeOpacity={0.85}
+          onPress={handleRegisterNotification}
+          accessibilityRole="button"
+          accessibilityLabel="Register device untuk notifikasi">
+          <Text style={styles.secondaryBtnText}>Register Device / Ambil Token</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.secondaryBtn}
+          activeOpacity={0.85}
+          onPress={handleSendTestNotification}
+          accessibilityRole="button"
+          accessibilityLabel="Kirim notifikasi uji">
+          <Text style={styles.secondaryBtnText}>Kirim Notifikasi Uji (Payload)</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.secondaryBtn}
+          activeOpacity={0.85}
+          onPress={handleSendExpoPush}
+          accessibilityRole="button"
+          accessibilityLabel="Kirim notifikasi via Expo Push API">
+          <Text style={styles.secondaryBtnText}>Kirim via Expo Push API</Text>
+        </TouchableOpacity>
+
+        <Text style={styles.noteText}>
+          Task 03: saat notifikasi ditekan, app membaca payload data.url lalu membuka halaman tujuan.
+        </Text>
       </View>
 
       {/* ── Informasi Akun & Aplikasi ───────────────────────────────────────── */}
@@ -414,5 +574,26 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: ACareColors.primary,
+  },
+  secondaryBtn: {
+    marginTop: 10,
+    backgroundColor: ACareColors.primaryLight,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+  },
+  secondaryBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: ACareColors.primaryDark,
+  },
+  noteText: {
+    marginTop: 8,
+    fontSize: 11,
+    lineHeight: 16,
+    color: ACareColors.slate500,
   },
 });

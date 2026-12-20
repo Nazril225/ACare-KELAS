@@ -32,6 +32,12 @@
         }
       ],
       [
+        "expo-notifications",
+        {
+          "color": "#0B74D1"
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#208AEF",
