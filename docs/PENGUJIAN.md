@@ -15,8 +15,10 @@ Dokumen ini mencatat pengujian yang **benar-benar dijalankan** pada
 
 Peran yang ditampilkan di Profil dan Pengaturan adalah **Peran akun**
 (`sessionRole`). Saat pratinjau demo aktif, keterangan **"Sedang melihat sebagai
-… (pratinjau)"** sengaja dipisah supaya tidak tertukar dengan peran login.
-Pratinjau peran tetap dipertahankan sebagai bukti Week 5A/12.
+… (pratinjau demo)"** sengaja dipisah supaya tidak tertukar dengan peran login.
+Pratinjau peran tetap dipertahankan sebagai bukti Week 5A/12, tetapi dibatasi:
+lintas peran hanya untuk akun admin; customer/teknisi hanya melihat perannya
+sendiri.
 
 ## 1. Lingkungan
 
@@ -107,8 +109,10 @@ dashboard lama tidak rusak:
 
 ## 6. Screenshot Bukti
 
-Semua screenshot diambil dari runtime web yang sama dan disimpan di
-`docs/screenshots/`:
+Screenshot `00`–`08` diambil dari runtime web (Chrome headless, 13 Nov 2026)
+dan disimpan di `docs/screenshots/`. Screenshot ini bukti alur utama sebelum
+perubahan UI login/role terbaru; belum ada screenshot login baru dan menu role
+yang sudah dibatasi.
 
 | File | Isi |
 | --- | --- |
