@@ -143,7 +143,7 @@ export default function PraktikumTeknisiScreen() {
     <View style={localStyles.headerBlock}>
       <PraktikumHeader
         title="Direktori Teknisi"
-        subtitle="Modul 3 — DummyJSON Users (HTTPS)"
+        subtitle="Direktori Teknisi"
       />
 
       <View style={localStyles.noticeCard}>
@@ -324,7 +324,7 @@ export default function PraktikumTeknisiScreen() {
       ListFooterComponent={
         <View style={localStyles.footerNoteBlock}>
           <Text style={ext.footerNote}>
-            Halaman Modul 3 — terisolasi dari alur utama ACare. Tarik ke bawah
+            Halaman direktori teknisi — terisolasi dari alur utama ACare. Tarik ke bawah
             untuk refresh, atau tap kartu untuk membuka detail.
           </Text>
         </View>

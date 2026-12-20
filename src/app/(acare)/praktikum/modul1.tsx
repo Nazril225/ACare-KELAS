@@ -122,7 +122,7 @@ export default function PraktikumModul1Screen() {
       ]}
       showsVerticalScrollIndicator={false}>
       <PraktikumHeader
-        title="Modul 1 — Sintaks & UI Dasar"
+        title="Dasar UI"
         subtitle="Komponen, styling, TypeScript, dan loop"
       />
 
@@ -275,7 +275,7 @@ export default function PraktikumModul1Screen() {
       </View>
 
       <Text style={ext.footerNote}>
-        Halaman demo Modul 1 — terisolasi dari alur utama ACare.
+        Halaman Dasar UI — terisolasi dari alur utama ACare.
       </Text>
     </ScrollView>
   );

@@ -314,7 +314,7 @@ export default function SensorDemoScreen() {
       ]}
       showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
-        <Text style={styles.title}>Sensor Demo (Week 7)</Text>
+        <Text style={styles.title}>Sensor & Kamera</Text>
         <Text style={styles.subtitle}>ACare - Device Sensors (Accelerometer)</Text>
       </View>
 

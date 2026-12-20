@@ -28,12 +28,12 @@ export default function PraktikumHubScreen() {
       ]}
       showsVerticalScrollIndicator={false}>
       <PraktikumHeader
-        title="Hub Praktikum"
-        subtitle="Bukti Modul 1–3, Modul 9, dan sensor Week 7"
+        title="Fitur Tambahan"
+        subtitle="Kumpulan fitur tambahan ACare"
       />
 
       <View style={localStyles.introCard}>
-        <Text style={ext.cardTitle}>Halaman demo terisolasi</Text>
+        <Text style={ext.cardTitle}>Fitur tambahan</Text>
         <Text style={ext.sectionNote}>
           Semua halaman di bawah ini hanya untuk demonstrasi praktikum. Data
           ACare asli tidak diubah dan alur booking/login tetap berjalan seperti
@@ -42,45 +42,45 @@ export default function PraktikumHubScreen() {
       </View>
 
       <View style={localStyles.section}>
-        <Text style={ext.label}>Modul 1 — Sintaks & UI Dasar</Text>
+        <Text style={ext.label}>Dasar UI</Text>
         <DemoLinkCard
           title="Komponen, Style & TypeScript"
           description="View, Text, Image, TextInput, Button, Pressable, FlatList, Ionicons, internal/external/inline style, custom function, loop, dan array of objects."
           icon="code-slash-outline"
-          badge="Modul 1"
+          badge="UI"
           onPress={() => router.push('/(acare)/praktikum/modul1')}
         />
       </View>
 
       <View style={localStyles.section}>
-        <Text style={ext.label}>Modul 2 — React & Expo Router</Text>
+        <Text style={ext.label}>Navigasi & State</Text>
         <DemoLinkCard
           title="State, Effect, Context & Navigasi"
           description="useState, useEffect, useRef, useMemo, useContext, push/back/replace/canGoBack/setParams, Link, nested layout, dan Stack.Screen."
           icon="albums-outline"
-          badge="Modul 2"
+          badge="Router"
           onPress={() => router.push('/(acare)/praktikum/modul2')}
         />
       </View>
 
       <View style={localStyles.section}>
-        <Text style={ext.label}>Modul 3 — API Eksternal</Text>
+        <Text style={ext.label}>Data Teknisi</Text>
         <DemoLinkCard
           title="Direktori Teknisi (DummyJSON)"
           description="Ambil data https://dummyjson.com/users lewat HTTPS, petakan ke Interface, lalu tampilkan sebagai daftar + halaman detail."
           icon="people-outline"
-          badge="Modul 3"
+          badge="Data"
           onPress={() => router.push('/(acare)/praktikum/teknisi')}
         />
       </View>
 
       <View style={localStyles.section}>
-        <Text style={ext.label}>Modul 9 — Todo List Async</Text>
+        <Text style={ext.label}>Daftar Tugas</Text>
         <DemoLinkCard
           title="Todo Async (JSONPlaceholder)"
           description="GET lewat useEffect, loading indicator, POST tambah Todo, PATCH ubah status, dan error handling try/catch. Data simulasi tidak persisten."
           icon="list-outline"
-          badge="Modul 9"
+          badge="Todo"
           onPress={() => router.push('./praktikum/todo-async')}
         />
       </View>
@@ -95,10 +95,10 @@ export default function PraktikumHubScreen() {
           onPress={() => router.push('/(acare)/praktikum/docs')}
         />
         <DemoLinkCard
-          title="Sensor & Kamera (Week 7)"
+          title="Sensor & Kamera"
           description="Accelerometer X/Y/Z, deteksi guncangan, getaran, izin kamera, dan pengambilan foto."
           icon="pulse-outline"
-          badge="Week 7"
+          badge="Sensor"
           onPress={() => router.push('/sensor-demo')}
         />
       </View>
@@ -106,9 +106,9 @@ export default function PraktikumHubScreen() {
       <View style={localStyles.noteCard}>
         <Text style={ext.label}>Catatan kejujuran</Text>
         <Text style={ext.sectionNote}>
-          Data teknisi pada Modul 3 berasal dari DummyJSON Users, bukan teknisi
-          ACare sungguhan. Modul 4–7 belum memiliki sumber kriteria praktikum,
-          sehingga tidak diklaim sebagai bukti yang lengkap.
+          Data teknisi berasal dari DummyJSON Users, bukan teknisi
+          ACare sungguhan. Beberapa materi praktikum belum memiliki sumber
+          kriteria, sehingga tidak diklaim sebagai bukti yang lengkap.
         </Text>
       </View>
     </ScrollView>

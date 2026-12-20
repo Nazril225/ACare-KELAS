@@ -146,9 +146,9 @@ export default function HomeCustomerScreen() {
           activeOpacity={0.8}
           onPress={handleOpenPraktikum}
           accessibilityRole="button"
-          accessibilityLabel="Buka Hub Praktikum Modul 1 sampai 3">
+          accessibilityLabel="Buka Fitur Tambahan">
           <Text style={styles.praktikumDemoButtonText}>
-            Buka Hub Praktikum (Modul 1–3)
+            Fitur Tambahan
           </Text>
         </TouchableOpacity>
 
@@ -157,8 +157,8 @@ export default function HomeCustomerScreen() {
           activeOpacity={0.8}
           onPress={handleOpenSensorDemo}
           accessibilityRole="button"
-          accessibilityLabel="Buka Demo Sensor Week 7">
-          <Text style={styles.sensorDemoButtonText}>Buka Demo Sensor (Week 7)</Text>
+          accessibilityLabel="Buka Sensor dan Kamera">
+          <Text style={styles.sensorDemoButtonText}>Sensor & Kamera</Text>
         </TouchableOpacity>
       </View>
 

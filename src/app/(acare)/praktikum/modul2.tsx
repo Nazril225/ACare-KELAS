@@ -105,7 +105,7 @@ export default function PraktikumModul2Screen() {
       ]}
       showsVerticalScrollIndicator={false}>
       <PraktikumHeader
-        title="Modul 2 — React & Router"
+        title="Navigasi & State"
         subtitle="Hooks, context, layout, dan navigasi"
       />
 
@@ -243,7 +243,7 @@ export default function PraktikumModul2Screen() {
             style={ext.secondaryButton}
             onPress={handlePush}
             accessibilityRole="button"
-            accessibilityLabel="Push ke Modul 1">
+            accessibilityLabel="Buka halaman Dasar UI">
             <Text style={ext.secondaryButtonText}>push()</Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -295,7 +295,7 @@ export default function PraktikumModul2Screen() {
       </View>
 
       <Text style={ext.footerNote}>
-        Layout Modul 2 ada di `src/app/(acare)/praktikum/_layout.tsx` dan memakai
+        Layout halaman ini ada di `src/app/(acare)/praktikum/_layout.tsx` dan memakai
         &lt;Stack.Screen&gt; untuk setiap halaman.
       </Text>
     </ScrollView>

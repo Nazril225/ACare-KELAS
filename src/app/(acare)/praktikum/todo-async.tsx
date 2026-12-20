@@ -208,7 +208,7 @@ export default function PraktikumTodoAsyncScreen() {
   const header = (
     <View style={localStyles.headerBlock}>
       <PraktikumHeader
-        title="Modul 9 — Todo List Async"
+        title="Daftar Tugas"
         subtitle="GET, POST, PATCH, loading, dan error handling"
       />
 

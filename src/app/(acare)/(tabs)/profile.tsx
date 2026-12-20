@@ -239,7 +239,7 @@ export default function ProfileScreen() {
 
       {/* ── Week 12: Global State + Persistence ─────────────────────────────── */}
       <View style={styles.sectionCard}>
-        <Text style={styles.sectionTitle}>Pengaturan Profil (Week 12)</Text>
+        <Text style={styles.sectionTitle}>Profil Saya</Text>
         <Text style={styles.noteText}>
           Ubah nama lalu simpan. Nama ini dipakai lintas halaman (global state) dan dipulihkan saat app dibuka lagi.
         </Text>
@@ -256,7 +256,7 @@ export default function ProfileScreen() {
           onPress={handleSaveProfileName}
           accessibilityRole="button"
           accessibilityLabel="Simpan nama profil">
-          <Text style={styles.secondaryBtnText}>Simpan Nama (Global + Persisten)</Text>
+          <Text style={styles.secondaryBtnText}>Simpan Nama</Text>
         </TouchableOpacity>
       </View>
 
@@ -315,7 +315,7 @@ export default function ProfileScreen() {
 
       {/* ── Week 11: Push Notification ───────────────────────────────────────── */}
       <View style={styles.sectionCard}>
-        <Text style={styles.sectionTitle}>Notifikasi (Week 11)</Text>
+        <Text style={styles.sectionTitle}>Notifikasi</Text>
 
         <View style={styles.infoBlock}>
           <Text style={styles.infoLabel}>Status izin</Text>
@@ -372,7 +372,7 @@ export default function ProfileScreen() {
         </TouchableOpacity>
 
         <Text style={styles.noteText}>
-          Task 03: saat notifikasi ditekan, app membaca payload data.url lalu membuka halaman tujuan.
+          Saat notifikasi ditekan, aplikasi membaca payload data.url lalu membuka halaman tujuan.
         </Text>
       </View>
 

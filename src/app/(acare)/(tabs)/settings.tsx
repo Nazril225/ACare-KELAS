@@ -167,7 +167,7 @@ export default function SettingsScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Pengaturan</Text>
         <Text style={styles.headerSubtitle}>
-          Akun & preferensi — Sprint 10 (Week 12)
+          Kelola akun dan preferensi Anda
         </Text>
       </View>
 
@@ -231,7 +231,7 @@ export default function SettingsScreen() {
 
       {/* Week 3: PIN tersimpan sebagai digest, biometrik lewat OS. */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Keamanan (Week 3)</Text>
+        <Text style={styles.cardTitle}>Keamanan</Text>
         <Text style={styles.hint}>
           Status PIN: {pinActive ? 'aktif' : 'belum diaktifkan'} · Biometrik:{' '}
           {biometricReady ? 'tersedia' : 'tidak tersedia di perangkat/web'}
@@ -286,7 +286,7 @@ export default function SettingsScreen() {
 
       {/* Week 5: token dipakai otomatis, logout menghapus token. */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Protected API (Week 5)</Text>
+        <Text style={styles.cardTitle}>API Terlindungi</Text>
         <Text style={styles.hint}>
           GET /auth/me dikirim dengan Authorization: Bearer &lt;token&gt; dari
           sesi. Tanpa token → 401. Logout menghapus token dari SecureStore;
@@ -313,7 +313,7 @@ export default function SettingsScreen() {
 
       {/* Week 6: deteksi koneksi nyata + retry, bukan sekadar simulasi. */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Koneksi (Week 6)</Text>
+        <Text style={styles.cardTitle}>Status Koneksi</Text>
         <Text style={styles.hint}>
           {!network.ready
             ? 'Membaca status jaringan perangkat…'
@@ -326,8 +326,8 @@ export default function SettingsScreen() {
                 }.`}
         </Text>
         <Text style={styles.hint}>
-          Deteksi nyata memakai expo-network. Simulasi Week 6 tetap di menu akun
-          (mode: {simulationMode}).
+          Deteksi nyata memakai expo-network. Mode uji jaringan tetap tersedia
+          di menu akun (mode: {simulationMode}).
         </Text>
         <TouchableOpacity
           style={styles.secondaryButton}

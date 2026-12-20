@@ -106,7 +106,7 @@ export default function LoginScreen() {
           <Text style={styles.brand}>ACare</Text>
           <Text style={styles.title}>Masuk</Text>
           <Text style={styles.subtitle}>
-            Autentikasi simulasi lokal untuk demonstrasi kuliah.
+            Masuk untuk mengelola layanan ACare.
           </Text>
         </View>
 
@@ -170,7 +170,7 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.demoTitle}>Akun Demo (untuk presentasi kelas)</Text>
+          <Text style={styles.demoTitle}>Akun Contoh</Text>
           <Text style={styles.demoHint}>
             Password demo berlaku untuk semua akun — lihat{' '}
             <Text style={styles.demoHintStrong}>README</Text> (sengaja tidak

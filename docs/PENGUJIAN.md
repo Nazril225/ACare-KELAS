@@ -57,18 +57,18 @@ factor 2) terhadap `npx expo start --web`, login sebagai
 | Langkah | Hasil |
 | --- | --- |
 | Login akun demo customer | PASS — masuk ke Home “Halo, Ahmad!”. |
-| Home → tombol “Buka Hub Praktikum (Modul 1–3)” | PASS — membuka `/praktikum`. |
-| Hub → Modul 1 | PASS — komponen, styling, loop, Ionicons tampil. |
-| Hub → Modul 2 | PASS — counter, timer, ref, useMemo, context, tombol router tampil. |
+| Home → tombol “Fitur Tambahan” | PASS — membuka `/praktikum`. |
+| Hub → Dasar UI | PASS — komponen, styling, loop, Ionicons tampil. |
+| Hub → Navigasi & State | PASS — counter, timer, ref, useMemo, context, tombol router tampil. |
 | Tombol “Ganti Aksen Context” | PASS — aksen berubah. |
 | Tombol `setParams()` | PASS — parameter `demo` berubah tanpa pindah layar. |
-| Kembali dari Modul 2 | PASS — log `[PraktikumModul2] Unmounted — interval dibersihkan`. |
+| Kembali dari Navigasi & State | PASS — log `[PraktikumModul2] Unmounted — interval dibersihkan`. |
 | Hub → Direktori Teknisi | PASS — 12 user termuat dari DummyJSON. |
 | Pencarian `.then()` | PASS — 2 user untuk “Emily”. |
 | Tap kartu teknisi | PASS — halaman detail `/praktikum/teknisi/1` menampilkan data hasil mapping. |
 | Hub → Dokumentasi | PASS — indeks docs tampil. |
 | Docs → `/panduan/modul-2` | PASS — catch-all route menangkap dua segmen. |
-| Home → Demo Sensor (Week 7) | PASS (web fallback) — halaman tampil dan memberi tahu bahwa accelerometer tidak tersedia di web. |
+| Home → Sensor & Kamera | PASS (web fallback) — halaman tampil dan memberi tahu bahwa accelerometer tidak tersedia di web. |
 
 Log Metro yang relevan:
 
@@ -118,7 +118,7 @@ dijalankan untuk menaikkan status Week 7 dan kesiapan kamera dari
 1. Jalankan `npx expo start`, lalu buka proyek di Expo Go pada iPhone/Android
    (atau development build karena `app.json` memakai config plugin).
 2. Login `customer@acare.demo` / `acare-2026`.
-3. Home → **Buka Demo Sensor (Week 7)**.
+3. Home → **Sensor & Kamera**.
 4. Izinkan akses motion bila diminta.
 5. Gerakkan/miringkan perangkat:
    - Nilai **X**, **Y**, **Z** harus berubah real-time.
@@ -226,8 +226,8 @@ native dibuat dengan `eas build --profile development --platform android`
 | Minggu | Langkah uji | Yang harus terlihat |
 | --- | --- | --- |
 | Week 3 | Settings → **Keamanan** → aktifkan PIN 4–8 digit, lalu tekan **Buka Kunci dengan Biometrik**. Daftarkan Face ID/sidik jari di pengaturan HP lebih dulu. | Status PIN `aktif`; prompt biometrik OS muncul dan berhasil. Jika hardware tidak ada, tombol disable dan teks jujur "tidak tersedia". |
-| Week 5 | Login → Settings → **Protected API** → **Uji Request dengan Token**, lalu **Keluar** dan ulangi. | Token dikirim sebagai `Authorization: Bearer <token>`; sukses menampilkan 200 + profil. Setelah logout, respons `401 UNAUTHORIZED`. Tanpa `EXPO_PUBLIC_API_URL`, status diberi label **simulasi lokal**. |
-| Week 6 | Matikan internet → Settings → **Koneksi** → tekan **Coba Lagi**; nyalakan lagi. | Teks "Tidak ada koneksi internet. Periksa koneksi Anda dan coba lagi." → lalu "Terhubung (WIFI/CELLULAR)". Mode simulasi tetap bisa diuji lewat menu avatar. |
+| Week 5 | Login → Settings → **API Terlindungi** → **Uji Request dengan Token**, lalu **Keluar** dan ulangi. | Token dikirim sebagai `Authorization: Bearer <token>`; sukses menampilkan 200 + profil. Setelah logout, respons `401 UNAUTHORIZED`. Tanpa `EXPO_PUBLIC_API_URL`, status diberi label **simulasi lokal**. |
+| Week 6 | Matikan internet → Settings → **Status Koneksi** → tekan **Coba Lagi**; nyalakan lagi. | Teks "Tidak ada koneksi internet. Periksa koneksi Anda dan coba lagi." → lalu "Terhubung (WIFI/CELLULAR)". Mode simulasi tetap bisa diuji lewat menu avatar. |
 | Week 10 | Booking → **Ambil Lokasi Saat Ini** → **Aktifkan Geofence Latar Belakang**. Saat diminta izin, pilih **Always / Always Allow / Izinkan sepanjang waktu**. Keluar lalu masuk area kampus `-7.9666, 112.6326` radius 500 m. | Status "Geofence aktif"; notifikasi lokal judul **ACare** muncul saat masuk area. Tekan **Matikan Geofence** setelah uji agar GPS tidak terus aktif. |
 | Week 11 | Profile → **Register Device / Ambil Token** → **Kirim Notifikasi Uji** → **Kirim via Expo Push API**. Uji juga saat app foreground, background, dan ditutup; ketuk notifikasinya. | Expo Push Token tampil; baris **Registrasi Token ke Server** berubah dari "Belum didaftarkan" menjadi "Tersimpan di server" (atau jujur "SIMULASI LOKAL" bila backend belum ada). Ketukan notifikasi membuka halaman orders. |
 | Week 12 | Settings → ubah nama → buka Home dan Profile → toggle "Tampilkan nama lengkap" → tutup dan buka ulang aplikasi. | Nama yang sama tampil di ketiga halaman; preferensi tetap aktif setelah restart (AsyncStorage). |

@@ -143,7 +143,7 @@ export function AccountMenuButton({
               </View>
             ) : null}
 
-            <Text style={styles.sheetTitle}>Ganti Peran (Demo)</Text>
+            <Text style={styles.sheetTitle}>Ganti Tampilan Peran</Text>
             <Text style={styles.sheetSubtitle}>
               Mengganti tampilan area untuk presentasi. Bukan login, bukan
               otorisasi; perubahan hanya pada data mock.
@@ -185,7 +185,7 @@ export function AccountMenuButton({
                 })}
 
                 <View style={styles.divider} />
-                <Text style={styles.sheetTitle}>Simulasi Jaringan (Week 6)</Text>
+                <Text style={styles.sheetTitle}>Uji Koneksi</Text>
                 <Text style={styles.sheetSubtitle}>
                   Uji skenario gagal tanpa HTTP nyata. Logout akan mereset ke Online.
                 </Text>
