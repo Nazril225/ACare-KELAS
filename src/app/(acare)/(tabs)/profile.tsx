@@ -3,7 +3,7 @@
  *
  * Menampilkan:
  *  - Header Profil
- *  - Kartu profil utama: Avatar inisial, nama pelanggan, email, dan badge peran "Customer"
+ *  - Kartu profil utama: Avatar inisial, nama pelanggan, email, dan badge peran akun
  *  - Informasi kontak & alamat lengkap (Read-only)
  *  - Statistik ringkasan pesanan pelanggan (Total, Aktif, Selesai)
  *  - Informasi aplikasi & status akun
@@ -42,7 +42,15 @@ const ROLE_LABELS: Record<UserRole, string> = {
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { currentUser, orders, role, sessionRole, logout, updateProfileName } = useACare();
+  const {
+    currentUser,
+    orders,
+    role,
+    sessionRole,
+    isDemoPreviewing,
+    logout,
+    updateProfileName,
+  } = useACare();
   const [permissionStatus, setPermissionStatus] = useState<string>('Belum dicek');
   const [expoPushToken, setExpoPushToken] = useState<string>('');
   const [tokenMessage, setTokenMessage] = useState<string>('');
@@ -231,7 +239,7 @@ export default function ProfileScreen() {
           <View style={styles.roleBadge}>
             <Text style={styles.roleBadgeDot}>●</Text>
             <Text style={styles.roleBadgeText}>
-              {role ? ROLE_LABELS[role] : 'Customer'}
+              Peran akun: {sessionRole ? ROLE_LABELS[sessionRole] : 'Customer'}
             </Text>
           </View>
         </View>
@@ -325,7 +333,7 @@ export default function ProfileScreen() {
         <View style={styles.divider} />
 
         <View style={styles.infoBlock}>
-          <Text style={styles.infoLabel}>Expo Push Token</Text>
+          <Text style={styles.infoLabel}>Token perangkat</Text>
           <Text style={styles.addressValue}>{expoPushToken || 'Belum terdaftar'}</Text>
           {tokenMessage ? <Text style={styles.noteText}>{tokenMessage}</Text> : null}
         </View>
@@ -333,7 +341,7 @@ export default function ProfileScreen() {
         <View style={styles.divider} />
 
         <View style={styles.infoBlock}>
-          <Text style={styles.infoLabel}>Registrasi Token ke Server</Text>
+          <Text style={styles.infoLabel}>Pendaftaran perangkat</Text>
           <Text style={styles.infoValue}>{serverRegistration}</Text>
         </View>
 
@@ -349,8 +357,8 @@ export default function ProfileScreen() {
           activeOpacity={0.85}
           onPress={handleRegisterNotification}
           accessibilityRole="button"
-          accessibilityLabel="Register device untuk notifikasi">
-          <Text style={styles.secondaryBtnText}>Register Device / Ambil Token</Text>
+          accessibilityLabel="Daftarkan perangkat untuk notifikasi">
+          <Text style={styles.secondaryBtnText}>Daftarkan Perangkat / Ambil Token</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -359,7 +367,7 @@ export default function ProfileScreen() {
           onPress={handleSendTestNotification}
           accessibilityRole="button"
           accessibilityLabel="Kirim notifikasi uji">
-          <Text style={styles.secondaryBtnText}>Kirim Notifikasi Uji (Payload)</Text>
+          <Text style={styles.secondaryBtnText}>Kirim Notifikasi Contoh</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -367,8 +375,8 @@ export default function ProfileScreen() {
           activeOpacity={0.85}
           onPress={handleSendExpoPush}
           accessibilityRole="button"
-          accessibilityLabel="Kirim notifikasi via Expo Push API">
-          <Text style={styles.secondaryBtnText}>Kirim via Expo Push API</Text>
+          accessibilityLabel="Kirim notifikasi ke perangkat">
+          <Text style={styles.secondaryBtnText}>Kirim Notifikasi ke Perangkat</Text>
         </TouchableOpacity>
 
         <Text style={styles.noteText}>
@@ -388,6 +396,12 @@ export default function ProfileScreen() {
             </Text>
           </View>
         </View>
+
+        {isDemoPreviewing ? (
+          <Text style={styles.noteText}>
+            Sedang melihat sebagai {ROLE_LABELS[role ?? 'customer']} (pratinjau demo).
+          </Text>
+        ) : null}
 
         <View style={styles.divider} />
 

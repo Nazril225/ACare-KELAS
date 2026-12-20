@@ -81,7 +81,7 @@ export default function HistoryScreen() {
         <View>
           <Text style={styles.headerTitle}>Riwayat Servis</Text>
           <Text style={styles.headerSubtitle}>
-            {currentUser.name} • {historyCustomerOrders.length} Pesanan Selesai / Batal
+            {currentUser.name} • {historyCustomerOrders.length} Pesanan Selesai atau Dibatalkan
           </Text>
         </View>
 

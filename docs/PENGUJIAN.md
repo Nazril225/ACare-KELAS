@@ -3,6 +3,21 @@
 Dokumen ini mencatat pengujian yang **benar-benar dijalankan** pada
 `PROJECT_ACARE_KELAS`, bukan sekadar klaim. Tanggal pengujian: 13 November 2026.
 
+## Peta Alur Singkat (struktur tab)
+
+| Tab | Isi utama | Bukti materi |
+| --- | --- | --- |
+| Home | Sapaan dan ringkasan layanan | Week 1, Week 12 |
+| Pesanan | Fokus ke pesanan **Aktif**; filter **Semua / Aktif / Selesai / Dibatalkan** | Week 10 (lokasi & geofence di alur booking) |
+| Riwayat | Pesanan **Selesai atau Dibatalkan** | Regresi alur ACare |
+| Profil | Identitas, **Simpan Nama**, notifikasi, **Keluar (Logout)** | Week 11, Week 12 |
+| Pengaturan | Preferensi, keamanan, API terlindungi, status koneksi | Week 3, Week 5, Week 6, Week 12 |
+
+Peran yang ditampilkan di Profil dan Pengaturan adalah **Peran akun**
+(`sessionRole`). Saat pratinjau demo aktif, keterangan **"Sedang melihat sebagai
+… (pratinjau)"** sengaja dipisah supaya tidak tertukar dengan peran login.
+Pratinjau peran tetap dipertahankan sebagai bukti Week 5A/12.
+
 ## 1. Lingkungan
 
 | Item | Nilai |
@@ -97,7 +112,7 @@ Semua screenshot diambil dari runtime web yang sama dan disimpan di
 
 | File | Isi |
 | --- | --- |
-| `00-home-customer.png` | Home customer setelah login, dengan tombol Hub Praktikum dan Sensor. |
+| `00-home-customer.png` | Home customer setelah login, dengan tombol Fitur Tambahan dan Sensor & Kamera. |
 | `01-hub-praktikum.png` | Hub `/praktikum` berisi tautan Modul 1–3, docs, dan sensor. |
 | `02-modul1-sintaks-ui.png` | Bukti Modul 1: komponen, Ionicons, styling, loop. |
 | `03-modul2-react-router.png` | Bukti Modul 2: hooks, context, router, `setParams`, Link. |
@@ -226,11 +241,11 @@ native dibuat dengan `eas build --profile development --platform android`
 | Minggu | Langkah uji | Yang harus terlihat |
 | --- | --- | --- |
 | Week 3 | Settings → **Keamanan** → aktifkan PIN 4–8 digit, lalu tekan **Buka Kunci dengan Biometrik**. Daftarkan Face ID/sidik jari di pengaturan HP lebih dulu. | Status PIN `aktif`; prompt biometrik OS muncul dan berhasil. Jika hardware tidak ada, tombol disable dan teks jujur "tidak tersedia". |
-| Week 5 | Login → Settings → **API Terlindungi** → **Uji Request dengan Token**, lalu **Keluar** dan ulangi. | Token dikirim sebagai `Authorization: Bearer <token>`; sukses menampilkan 200 + profil. Setelah logout, respons `401 UNAUTHORIZED`. Tanpa `EXPO_PUBLIC_API_URL`, status diberi label **simulasi lokal**. |
+| Week 5 | Login → Settings → **API Terlindungi** → **Uji Request dengan Token**, lalu **Profil → Keluar (Logout)** dan ulangi. | Token dikirim sebagai `Authorization: Bearer <token>`; sukses menampilkan 200 + profil. Setelah logout, respons `401 UNAUTHORIZED`. Tanpa `EXPO_PUBLIC_API_URL`, status diberi label **simulasi lokal**. |
 | Week 6 | Matikan internet → Settings → **Status Koneksi** → tekan **Coba Lagi**; nyalakan lagi. | Teks "Tidak ada koneksi internet. Periksa koneksi Anda dan coba lagi." → lalu "Terhubung (WIFI/CELLULAR)". Mode simulasi tetap bisa diuji lewat menu avatar. |
 | Week 10 | Booking → **Ambil Lokasi Saat Ini** → **Aktifkan Geofence Latar Belakang**. Saat diminta izin, pilih **Always / Always Allow / Izinkan sepanjang waktu**. Keluar lalu masuk area kampus `-7.9666, 112.6326` radius 500 m. | Status "Geofence aktif"; notifikasi lokal judul **ACare** muncul saat masuk area. Tekan **Matikan Geofence** setelah uji agar GPS tidak terus aktif. |
-| Week 11 | Profile → **Register Device / Ambil Token** → **Kirim Notifikasi Uji** → **Kirim via Expo Push API**. Uji juga saat app foreground, background, dan ditutup; ketuk notifikasinya. | Expo Push Token tampil; baris **Registrasi Token ke Server** berubah dari "Belum didaftarkan" menjadi "Tersimpan di server" (atau jujur "SIMULASI LOKAL" bila backend belum ada). Ketukan notifikasi membuka halaman orders. |
-| Week 12 | Settings → ubah nama → buka Home dan Profile → toggle "Tampilkan nama lengkap" → tutup dan buka ulang aplikasi. | Nama yang sama tampil di ketiga halaman; preferensi tetap aktif setelah restart (AsyncStorage). |
+| Week 11 | Profil → **Notifikasi** → **Daftarkan Perangkat / Ambil Token** → **Kirim Notifikasi Contoh** → **Kirim Notifikasi ke Perangkat**. Uji juga saat app foreground, background, dan ditutup; ketuk notifikasinya. | Token perangkat (Expo Push Token) tampil; baris **Pendaftaran perangkat** berubah dari "Belum didaftarkan" menjadi "Tersimpan di server" (atau jujur "SIMULASI LOKAL" bila backend belum ada). Ketukan notifikasi membuka halaman orders. |
+| Week 12 | **Profil** → ubah nama → tekan **Simpan Nama** → buka Home dan Settings → di **Settings** toggle "Tampilkan nama lengkap" → tutup dan buka ulang aplikasi. | Nama yang sama tampil di ketiga halaman; preferensi tetap aktif setelah restart (AsyncStorage). |
 
 Cara mengecek bukti:
 
@@ -243,3 +258,39 @@ Cara mengecek bukti:
 
 Tabel ini sengaja belum berisi status PASS: pengisiannya menjadi bukti runtime
 yang dilakukan di HP.
+
+## 12. Week 14 — Release Candidate (EAS Build & Final QA)
+
+Project sudah terhubung ke EAS `@nsrilh/project_mobile`. Untuk demo Week 14
+digunakan profil `preview` karena menghasilkan APK yang bisa dipasang langsung:
+
+```bash
+npx eas-cli build --platform android --profile preview
+```
+
+Hasil build: _diisi setelah build selesai_ (URL artifact + sha256).
+
+Pasang di HP fisik:
+
+```bash
+adb install -r /path/to/ACare-preview.apk
+```
+
+Atau buka halaman build di `https://expo.dev` memakai HP yang sama, lalu unduh
+dan pasang APK. Nama label di build ini sudah dinetralisir: **Fitur Tambahan**,
+**Sensor & Kamera**, **API Terlindungi**, dan **Status Koneksi**.
+
+| No | Skenario final QA (Week 14) | Status | Bukti |
+| --- | --- | --- | --- |
+| 1 | Jalankan alur utama login → Home → booking → pesanan dari awal sampai akhir. | UNVERIFIED | |
+| 2 | Navigasi semua tab dan halaman detail berjalan tanpa error. | UNVERIFIED | |
+| 3 | API/HTTP dan konektivitas: online, offline, lalu retry. | UNVERIFIED | |
+| 4 | Permission lokasi, kamera, dan biometrik sesuai kebutuhan fitur. | UNVERIFIED | |
+| 5 | Notifikasi lokal dan push diuji (lihat Bagian 11). | UNVERIFIED | |
+| 6 | Ukuran layar phone/tablet dan orientasi tetap nyaman. | UNVERIFIED | |
+| 7 | Tampilkan satu skenario error dan recovery (mis. timeout → retry). | UNVERIFIED | |
+| 8 | APK terpasang, aplikasi terbuka, dan artifact bisa didemonstrasikan. | UNVERIFIED | |
+
+Isi kolom **Bukti** dengan screenshot/log setelah skenario benar-benar dijalankan.
+Status PASS hanya boleh ditulis jika ada bukti dari binary hasil build, bukan
+dari Expo Go atau development mode.

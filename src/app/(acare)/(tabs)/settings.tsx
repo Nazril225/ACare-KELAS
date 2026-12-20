@@ -8,6 +8,10 @@
  *
  * Halaman ini sengaja tidak memindahkan demo notifikasi dari Profile; bagian
  * tersebut tetap menjadi bukti Sprint 09 (Week 11).
+ *
+ * Pembagian alur: identitas yang dapat diubah dan tombol keluar ada di Profile.
+ * Settings hanya membaca data global (Task 01), mengelola preferensi (Task 02),
+ * serta menyimpan bukti Week 3/5/6. Tidak ada duplikasi aksi Simpan Nama/Keluar.
  */
 
 import { useRouter } from 'expo-router';
@@ -47,10 +51,10 @@ export default function SettingsScreen() {
   const {
     currentUser,
     role,
+    sessionRole,
+    isDemoPreviewing,
     showFullName,
     setShowFullName,
-    updateProfileName,
-    logout,
     refresh,
     simulationMode,
   } = useACare();
@@ -58,9 +62,7 @@ export default function SettingsScreen() {
   const isOffline =
     network.ready &&
     (!network.isConnected || network.isInternetReachable === false);
-  const [draftName, setDraftName] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
-  const nameValue = draftName ?? currentUser.name;
 
   // Week 3: status keamanan dimuat saat halaman dibuka.
   const [pinInput, setPinInput] = useState('');
@@ -88,17 +90,6 @@ export default function SettingsScreen() {
       mounted = false;
     };
   }, []);
-
-  async function handleSaveName() {
-    const trimmed = nameValue.trim();
-    if (!trimmed) {
-      setSavedMessage('Nama tidak boleh kosong.');
-      return;
-    }
-    await updateProfileName(trimmed);
-    setDraftName(null);
-    setSavedMessage('Nama tersimpan. Home dan Profile ikut berubah.');
-  }
 
   async function handleToggleShowFullName(value: boolean) {
     await setShowFullName(value);
@@ -184,30 +175,21 @@ export default function SettingsScreen() {
             <Text style={styles.identityName}>{currentUser.name}</Text>
             <Text style={styles.identityEmail}>{currentUser.email}</Text>
             <Text style={styles.roleBadge}>
-              Peran: {ROLE_LABELS[role ?? 'customer']}
+              Peran akun: {ROLE_LABELS[sessionRole ?? 'customer']}
             </Text>
+            {isDemoPreviewing ? (
+              <Text style={styles.hint}>
+                Pratinjau: {ROLE_LABELS[role ?? 'customer']}
+              </Text>
+            ) : null}
           </View>
         </View>
         <Text style={styles.hint}>
-          Sumber: ACareContext. Perubahan nama di sini langsung tampil di Home
-          dan Profile.
+          Sumber: ACareContext. Data yang sama dipakai Home, Profile, dan Settings.
         </Text>
-
-        <Text style={styles.fieldLabel}>Nama tampilan</Text>
-        <TextInput
-          style={styles.input}
-          value={nameValue}
-          onChangeText={setDraftName}
-          placeholder="Nama lengkap"
-          accessibilityLabel="Nama tampilan pengguna"
-        />
-        <TouchableOpacity
-          style={styles.primaryButton}
-          onPress={handleSaveName}
-          accessibilityRole="button"
-          accessibilityLabel="Simpan nama pengguna">
-          <Text style={styles.primaryButtonText}>Simpan Nama</Text>
-        </TouchableOpacity>
+        <Text style={styles.hint}>
+          Ubah nama profil dan keluar akun: buka tab Profil.
+        </Text>
       </View>
 
       {/* Task 02: preferensi dipulihkan dari AsyncStorage saat restart. */}
@@ -347,13 +329,6 @@ export default function SettingsScreen() {
         <Text style={styles.secondaryButtonText}>Lihat Profil</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity
-        style={styles.logoutButton}
-        onPress={logout}
-        accessibilityRole="button"
-        accessibilityLabel="Keluar dari akun">
-        <Text style={styles.logoutButtonText}>Keluar</Text>
-      </TouchableOpacity>
     </ScrollView>
   );
 }

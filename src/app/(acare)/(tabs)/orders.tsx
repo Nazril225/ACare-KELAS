@@ -34,7 +34,8 @@ export default function OrdersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { currentUser, orders, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
-  const [filter, setFilter] = useState<OrderFilter>('semua');
+  // Default "Aktif": tab ini difokuskan ke pesanan yang masih berjalan.
+  const [filter, setFilter] = useState<OrderFilter>('aktif');
 
   // Filter pesanan milik currentUser
   const myOrders = useMemo(() => {
@@ -138,7 +139,7 @@ export default function OrdersScreen() {
               styles.filterTabText,
               filter === 'selesai' && styles.filterTabTextActive,
             ]}>
-            Selesai ({historyOrders.length})
+            Selesai / Dibatalkan ({historyOrders.length})
           </Text>
         </TouchableOpacity>
       </View>
