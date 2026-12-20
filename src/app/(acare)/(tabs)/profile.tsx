@@ -21,6 +21,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -40,14 +41,27 @@ const ROLE_LABELS: Record<UserRole, string> = {
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { currentUser, orders, role, sessionRole, logout } = useACare();
+  const { currentUser, orders, role, sessionRole, logout, updateProfileName } = useACare();
   const [permissionStatus, setPermissionStatus] = useState<string>('Belum dicek');
   const [expoPushToken, setExpoPushToken] = useState<string>('');
   const [tokenMessage, setTokenMessage] = useState<string>('');
   const [lastNotification, setLastNotification] = useState<string>('Belum ada notifikasi diterima.');
+  const [draftName, setDraftName] = useState<string | null>(null);
+  const profileNameInput = draftName ?? currentUser.name;
 
   async function handleLogout() {
     await logout();
+  }
+
+  async function handleSaveProfileName() {
+    const trimmed = profileNameInput.trim();
+    if (!trimmed) {
+      Alert.alert('Nama kosong', 'Isi nama terlebih dahulu.');
+      return;
+    }
+    await updateProfileName(trimmed);
+    setDraftName(null);
+    Alert.alert('Tersimpan', 'Nama profil diperbarui (global state) dan disimpan lokal.');
   }
 
   // Task 03 (Week 11): dengarkan notifikasi saat app foreground.
@@ -198,6 +212,29 @@ export default function ProfileScreen() {
             </Text>
           </View>
         </View>
+      </View>
+
+      {/* ── Week 12: Global State + Persistence ─────────────────────────────── */}
+      <View style={styles.sectionCard}>
+        <Text style={styles.sectionTitle}>Pengaturan Profil (Week 12)</Text>
+        <Text style={styles.noteText}>
+          Ubah nama lalu simpan. Nama ini dipakai lintas halaman (global state) dan dipulihkan saat app dibuka lagi.
+        </Text>
+        <TextInput
+          style={styles.input}
+          value={profileNameInput}
+          onChangeText={setDraftName}
+          placeholder="Nama profil"
+          placeholderTextColor={ACareColors.slate400}
+        />
+        <TouchableOpacity
+          style={styles.secondaryBtn}
+          activeOpacity={0.85}
+          onPress={handleSaveProfileName}
+          accessibilityRole="button"
+          accessibilityLabel="Simpan nama profil">
+          <Text style={styles.secondaryBtnText}>Simpan Nama (Global + Persisten)</Text>
+        </TouchableOpacity>
       </View>
 
       {/* ── Ringkasan Pesanan ───────────────────────────────────────────────── */}
@@ -595,5 +632,16 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     color: ACareColors.slate500,
+  },
+  input: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: ACareColors.slate200,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: ACareColors.slate900,
+    backgroundColor: ACareColors.slate50,
   },
 });

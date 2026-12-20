@@ -2,7 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-rout
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { StyleSheet, useColorScheme, View } from 'react-native';
+import { AppState, StyleSheet, useColorScheme, View } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { DemoPreviewBanner } from '@/components/demo-preview-banner';
@@ -102,8 +102,22 @@ function useNotificationObserver() {
   }, []);
 }
 
+// Task 03 (Week 12): pantau lifecycle app (foreground/background) + cleanup listener.
+function useAppLifecycle() {
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      console.log('App State:', nextState);
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+}
+
 export default function RootLayout() {
   useNotificationObserver();
+  useAppLifecycle();
   const colorScheme = useColorScheme();
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>

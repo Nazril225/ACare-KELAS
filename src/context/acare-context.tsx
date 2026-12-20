@@ -32,6 +32,7 @@
  *    `lastError` dan tidak membalikkan mutasi yang sudah sukses).
  */
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   createContext,
   ReactNode,
@@ -122,6 +123,8 @@ export type RegisterResult =
   | { ok: true; message?: undefined }
   | { ok: false; message: string };
 
+const PROFILE_NAME_STORAGE_KEY = 'acare.profileName';
+
 interface ACareContextType {
   // ── Autentikasi (Fase 5A — simulasi lokal, BUKAN keamanan produksi) ────────
   /**
@@ -189,6 +192,8 @@ interface ACareContextType {
    * Pratinjau teknisi memakai `tech-1`.
    */
   currentTechnician: Technician | null;
+  /** Task 01-02 Week 12: perbarui nama profil (global state) dan simpan persisten. */
+  updateProfileName: (name: string) => Promise<void>;
 
   // ── Data Master (read-only dari luar context) ───────────────────────────────
   /** Daftar lengkap layanan AC yang tersedia. */
@@ -382,6 +387,37 @@ export function ACareProvider({ children }: ACareProviderProps) {
   const services: ServiceItem[] = SERVICES_DATA;
   // Pelanggan = state agar pelanggan hasil registrasi ikut tampil & resolve.
   const [customers, setCustomers] = useState<CustomerUser[]>(INITIAL_CUSTOMERS);
+  // Task 01-02 Week 12: nama profil global + persistence (AsyncStorage).
+  const [profileName, setProfileName] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadProfileName = async () => {
+      try {
+        const savedName = await AsyncStorage.getItem(PROFILE_NAME_STORAGE_KEY);
+        if (mounted && savedName) {
+          setProfileName(savedName);
+        }
+      } catch {
+        // Hydration gagal: biarkan nilai default agar app tetap jalan.
+      }
+    };
+    loadProfileName();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const updateProfileName = useCallback(async (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setProfileName(trimmed);
+    try {
+      await AsyncStorage.setItem(PROFILE_NAME_STORAGE_KEY, trimmed);
+    } catch {
+      // Simpan gagal: state in-memory tetap diperbarui untuk sesi ini.
+    }
+  }, []);
 
   const register = useCallback(
     async (input: RegisterInput): Promise<RegisterResult> => {
@@ -421,13 +457,15 @@ export function ACareProvider({ children }: ACareProviderProps) {
   // Profil pelanggan & teknisi EFEKTIF (mengikuti sesi + pratinjau demo).
   const defaultCustomer = INITIAL_CUSTOMERS[0];
   const currentUser = useMemo<CustomerUser>(() => {
+    let baseUser = defaultCustomer;
     if (session?.role === 'customer' && session.user.refId) {
-      return (
-        customers.find((c) => c.id === session.user.refId) ?? defaultCustomer
-      );
+      baseUser = customers.find((c) => c.id === session.user.refId) ?? defaultCustomer;
     }
-    return defaultCustomer;
-  }, [customers, defaultCustomer, session]);
+    if (profileName) {
+      return { ...baseUser, name: profileName };
+    }
+    return baseUser;
+  }, [customers, defaultCustomer, session, profileName]);
 
   const currentTechnician = useMemo<Technician | null>(() => {
     if (role !== 'technician' || !session) return null;
@@ -698,6 +736,7 @@ export function ACareProvider({ children }: ACareProviderProps) {
       setSimulationMode,
       currentUser,
       currentTechnician,
+      updateProfileName,
       services,
       technicians,
       customers,
@@ -733,6 +772,7 @@ export function ACareProvider({ children }: ACareProviderProps) {
       setSimulationMode,
       currentUser,
       currentTechnician,
+      updateProfileName,
       services,
       technicians,
       customers,
