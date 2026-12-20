@@ -36,7 +36,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "ACare memakai lokasi untuk menampilkan titik lokasi servis AC pada peta."
+          "locationWhenInUsePermission": "ACare memakai lokasi untuk menampilkan titik lokasi servis AC pada peta.",
+          "locationAlwaysPermission": "ACare memakai lokasi latar belakang untuk mendeteksi masuk area layanan dan menampilkan notifikasi.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true
         }
       ],
       [

@@ -12,7 +12,7 @@
  *  - ACareColors & StatusBadge untuk styling konsisten
  */
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -33,6 +33,12 @@ import { StatusBadge } from '@/components/acare/status-badge';
 import { COMMON_COMPLAINTS, SERVICES_DATA, TIME_SLOTS } from '@/constants/acare-data';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
+import {
+  isServiceAreaGeofencingActive,
+  SERVICE_AREA,
+  startServiceAreaGeofencing,
+  stopServiceAreaGeofencing,
+} from '@/services/geofence-service';
 import { Order, PaymentMethod, ServiceItem, ServiceType } from '@/types/acare';
 
 // ─── Tipe Step ────────────────────────────────────────────────────────────────
@@ -122,13 +128,6 @@ const PAYMENT_METHODS: PaymentMethod[] = [
   'QRIS',
 ];
 
-// Area layanan contoh (Week 10 - Slide 10: area kampus, radius 500 m).
-const SERVICE_AREA = {
-  latitude: -7.9666,
-  longitude: 112.6326,
-  radius: 500,
-};
-
 /** Ubah hasil reverse geocoding menjadi alamat yang bisa dibaca. */
 function formatGeocodedAddress(place: Location.LocationGeocodedAddress): string {
   const parts = [
@@ -214,6 +213,20 @@ export default function BookingScreen() {
   } | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+
+  // Geofence latar belakang (Week 10 Task 03).
+  const [geofenceActive, setGeofenceActive] = useState(false);
+  const [geofenceMessage, setGeofenceMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void isServiceAreaGeofencingActive().then((active) => {
+      if (mounted) setGeofenceActive(active);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Order yang baru dibuat (untuk step success)
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
@@ -314,6 +327,14 @@ export default function BookingScreen() {
     } finally {
       setIsLocating(false);
     }
+  }
+
+  async function handleToggleGeofence() {
+    const result = geofenceActive
+      ? await stopServiceAreaGeofencing()
+      : await startServiceAreaGeofencing();
+    setGeofenceMessage(result.message);
+    if (result.ok) setGeofenceActive(!geofenceActive);
   }
 
   function handleGoToReview() {
@@ -672,6 +693,31 @@ export default function BookingScreen() {
               </Text>
             </View>
           )}
+
+          {/* Week 10 Task 03: geofence latar belakang + notifikasi masuk area. */}
+          <TouchableOpacity
+            style={styles.locationButton}
+            onPress={handleToggleGeofence}
+            accessibilityRole="button"
+            accessibilityLabel={
+              geofenceActive ? 'Matikan geofence area layanan' : 'Aktifkan geofence area layanan'
+            }>
+            <Text style={styles.locationButtonText}>
+              {geofenceActive
+                ? '⏹ Matikan Geofence Latar Belakang'
+                : '🔔 Aktifkan Geofence Latar Belakang'}
+            </Text>
+          </TouchableOpacity>
+          {geofenceMessage && (
+            <Text style={styles.geofenceHint}>{geofenceMessage}</Text>
+          )}
+          <Text style={styles.geofenceHint}>
+            Area: {SERVICE_AREA.latitude}, {SERVICE_AREA.longitude} · radius{' '}
+            {SERVICE_AREA.radius} m. Saat masuk area, notifikasi
+            lokal muncul. Perlu development build + izin &quot;Always / Always
+            Allow&quot;;
+            geofence dimatikan saat tombol ditekan (hemat baterai).
+          </Text>
 
           <TextInput
             style={[styles.input, styles.textArea, errors.address && styles.inputError]}
@@ -1423,6 +1469,12 @@ const styles = StyleSheet.create({
   },
   geofenceOutside: {
     color: '#B45309',
+  },
+  geofenceHint: {
+    fontSize: 11,
+    color: ACareColors.slate500,
+    lineHeight: 16,
+    marginBottom: 10,
   },
   inputSubLabel: {
     fontSize: 12,
