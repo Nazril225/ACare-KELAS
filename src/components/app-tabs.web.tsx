@@ -30,6 +30,9 @@ export default function AppTabs() {
           <TabTrigger name="profile" href="/(acare)/(tabs)/profile" asChild>
             <TabButton>👤 Profil</TabButton>
           </TabTrigger>
+          <TabTrigger name="settings" href="/(acare)/(tabs)/settings" asChild>
+            <TabButton>⚙ Pengaturan</TabButton>
+          </TabTrigger>
         </CustomTabList>
       </TabList>
     </Tabs>

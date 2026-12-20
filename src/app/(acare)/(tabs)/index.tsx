@@ -37,6 +37,7 @@ export default function HomeCustomerScreen() {
   const router = useRouter();
   const {
     currentUser,
+    showFullName,
     services,
     activeCustomerOrders,
     syncError,
@@ -77,6 +78,8 @@ export default function HomeCustomerScreen() {
   // ── Nama sapaan ────────────────────────────────────────────────────────────
 
   const firstName = currentUser.name.split(' ')[0];
+  // Task 01-02 Week 12: Home membaca preferensi global yang sama dengan Settings.
+  const greetingName = showFullName ? currentUser.name : firstName;
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -102,7 +105,7 @@ export default function HomeCustomerScreen() {
           </View>
 
           {/* Sapaan */}
-          <Text style={styles.greeting}>Halo, {firstName}! </Text>
+          <Text style={styles.greeting}>Halo, {greetingName}! </Text>
           <Text style={styles.subtitle}>
             Butuh layanan AC? Kami siap membantu.
           </Text>

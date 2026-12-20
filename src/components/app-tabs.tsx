@@ -50,6 +50,15 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
+      {/* ── Tab 5: Pengaturan (Week 12) ─────────────────── */}
+      <NativeTabs.Trigger name="settings">
+        <NativeTabs.Trigger.Label>Pengaturan</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          src={require('@/assets/images/tabIcons/profile.png')}
+          renderingMode="template"
+        />
+      </NativeTabs.Trigger>
+
     </NativeTabs>
   );
 }

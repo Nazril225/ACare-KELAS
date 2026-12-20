@@ -124,6 +124,7 @@ export type RegisterResult =
   | { ok: false; message: string };
 
 const PROFILE_NAME_STORAGE_KEY = 'acare.profileName';
+const SHOW_FULL_NAME_STORAGE_KEY = 'acare.showFullName';
 
 interface ACareContextType {
   // ── Autentikasi (Fase 5A — simulasi lokal, BUKAN keamanan produksi) ────────
@@ -194,6 +195,10 @@ interface ACareContextType {
   currentTechnician: Technician | null;
   /** Task 01-02 Week 12: perbarui nama profil (global state) dan simpan persisten. */
   updateProfileName: (name: string) => Promise<void>;
+  /** Task 02 Week 12: sapaan memakai nama lengkap (preferensi persisten). */
+  showFullName: boolean;
+  /** Ubah preferensi sapaan nama lengkap dan simpan ke AsyncStorage. */
+  setShowFullName: (value: boolean) => Promise<void>;
 
   // ── Data Master (read-only dari luar context) ───────────────────────────────
   /** Daftar lengkap layanan AC yang tersedia. */
@@ -389,20 +394,27 @@ export function ACareProvider({ children }: ACareProviderProps) {
   const [customers, setCustomers] = useState<CustomerUser[]>(INITIAL_CUSTOMERS);
   // Task 01-02 Week 12: nama profil global + persistence (AsyncStorage).
   const [profileName, setProfileName] = useState<string | null>(null);
+  // Task 02 Week 12: preferensi sapaan di-hydrate saat aplikasi dimulai.
+  const [showFullName, setShowFullNameState] = useState(false);
 
   useEffect(() => {
     let mounted = true;
-    const loadProfileName = async () => {
+    const hydrate = async () => {
       try {
-        const savedName = await AsyncStorage.getItem(PROFILE_NAME_STORAGE_KEY);
-        if (mounted && savedName) {
-          setProfileName(savedName);
+        const [savedName, savedShowFullName] = await Promise.all([
+          AsyncStorage.getItem(PROFILE_NAME_STORAGE_KEY),
+          AsyncStorage.getItem(SHOW_FULL_NAME_STORAGE_KEY),
+        ]);
+        if (!mounted) return;
+        if (savedName) setProfileName(savedName);
+        if (savedShowFullName !== null) {
+          setShowFullNameState(savedShowFullName === 'true');
         }
       } catch {
         // Hydration gagal: biarkan nilai default agar app tetap jalan.
       }
     };
-    loadProfileName();
+    hydrate();
     return () => {
       mounted = false;
     };
@@ -414,6 +426,15 @@ export function ACareProvider({ children }: ACareProviderProps) {
     setProfileName(trimmed);
     try {
       await AsyncStorage.setItem(PROFILE_NAME_STORAGE_KEY, trimmed);
+    } catch {
+      // Simpan gagal: state in-memory tetap diperbarui untuk sesi ini.
+    }
+  }, []);
+
+  const setShowFullName = useCallback(async (value: boolean) => {
+    setShowFullNameState(value);
+    try {
+      await AsyncStorage.setItem(SHOW_FULL_NAME_STORAGE_KEY, String(value));
     } catch {
       // Simpan gagal: state in-memory tetap diperbarui untuk sesi ini.
     }
@@ -737,6 +758,8 @@ export function ACareProvider({ children }: ACareProviderProps) {
       currentUser,
       currentTechnician,
       updateProfileName,
+      showFullName,
+      setShowFullName,
       services,
       technicians,
       customers,
@@ -773,6 +796,8 @@ export function ACareProvider({ children }: ACareProviderProps) {
       currentUser,
       currentTechnician,
       updateProfileName,
+      showFullName,
+      setShowFullName,
       services,
       technicians,
       customers,
