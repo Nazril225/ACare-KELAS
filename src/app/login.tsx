@@ -14,7 +14,7 @@
  *    pada layout root otomatis memindahkan ke area peran sesi.
  *
  * Tampilan: sapaan dalam panel biru muda yang sederhana, dengan daftar akun
- * contoh berisi ikon peran dan email. Hanya styling — alur login tidak diubah.
+ * demo berisi ikon peran dan email. Hanya styling — alur login tidak diubah.
  */
 
 import { Ionicons } from '@expo/vector-icons';
@@ -184,7 +184,7 @@ export default function LoginScreen() {
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
             <View style={styles.cardHeaderText}>
-              <Text style={styles.cardTitle}>Akun Contoh</Text>
+              <Text style={styles.cardTitle}>Akun Demo</Text>
               <Text style={styles.demoHint}>
                 Ketuk untuk mengisi email otomatis. Password demo berlaku untuk
                 semua akun — lihat README (sengaja tidak disimpan sebagai
