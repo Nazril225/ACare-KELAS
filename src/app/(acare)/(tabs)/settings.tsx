@@ -11,7 +11,7 @@
  */
 
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -25,6 +25,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
+import {
+  authenticateWithBiometric,
+  isBiometricAvailable,
+} from '@/services/biometric-service';
+import { hasPin, removePin, setPin } from '@/services/pin-service';
 
 const BOTTOM_NAV_HEIGHT = 80;
 
@@ -42,6 +47,26 @@ export default function SettingsScreen() {
   const [draftName, setDraftName] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const nameValue = draftName ?? currentUser.name;
+
+  // Week 3: status keamanan dimuat saat halaman dibuka.
+  const [pinInput, setPinInput] = useState('');
+  const [pinActive, setPinActive] = useState(false);
+  const [biometricReady, setBiometricReady] = useState(false);
+  const [securityMessage, setSecurityMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      const [active, ready] = await Promise.all([hasPin(), isBiometricAvailable()]);
+      if (mounted) {
+        setPinActive(active);
+        setBiometricReady(ready);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   async function handleSaveName() {
     const trimmed = nameValue.trim();
@@ -61,6 +86,26 @@ export default function SettingsScreen() {
         ? 'Sapaan Home memakai nama lengkap.'
         : 'Sapaan Home memakai nama depan.'
     );
+  }
+
+  async function handleSetPin() {
+    const result = await setPin(pinInput);
+    setSecurityMessage(result.message);
+    if (result.ok) {
+      setPinInput('');
+      setPinActive(true);
+    }
+  }
+
+  async function handleBiometricUnlock() {
+    const result = await authenticateWithBiometric();
+    setSecurityMessage(result.message);
+  }
+
+  async function handleRemovePin() {
+    await removePin();
+    setPinActive(false);
+    setSecurityMessage('PIN dihapus dari penyimpanan aman.');
   }
 
   return (
@@ -137,6 +182,61 @@ export default function SettingsScreen() {
           />
         </View>
         {savedMessage ? <Text style={styles.feedback}>{savedMessage}</Text> : null}
+      </View>
+
+      {/* Week 3: PIN tersimpan sebagai digest, biometrik lewat OS. */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Keamanan (Week 3)</Text>
+        <Text style={styles.hint}>
+          Status PIN: {pinActive ? 'aktif' : 'belum diaktifkan'} · Biometrik:{' '}
+          {biometricReady ? 'tersedia' : 'tidak tersedia di perangkat/web'}
+        </Text>
+        <TextInput
+          style={styles.input}
+          value={pinInput}
+          onChangeText={setPinInput}
+          placeholder="PIN baru (4–8 angka)"
+          keyboardType="number-pad"
+          secureTextEntry
+          accessibilityLabel="PIN baru"
+        />
+        <TouchableOpacity
+          style={styles.primaryButton}
+          onPress={handleSetPin}
+          accessibilityRole="button"
+          accessibilityLabel="Aktifkan PIN">
+          <Text style={styles.primaryButtonText}>Aktifkan / Ganti PIN</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={handleBiometricUnlock}
+          disabled={!biometricReady}
+          accessibilityRole="button"
+          accessibilityLabel="Buka kunci dengan biometrik">
+          <Text
+            style={[
+              styles.secondaryButtonText,
+              !biometricReady && styles.disabledText,
+            ]}>
+            Buka Kunci dengan Biometrik
+          </Text>
+        </TouchableOpacity>
+        {pinActive ? (
+          <TouchableOpacity
+            style={styles.logoutButton}
+            onPress={handleRemovePin}
+            accessibilityRole="button"
+            accessibilityLabel="Hapus PIN">
+            <Text style={styles.logoutButtonText}>Hapus PIN</Text>
+          </TouchableOpacity>
+        ) : null}
+        {securityMessage ? (
+          <Text style={styles.feedback}>{securityMessage}</Text>
+        ) : null}
+        <Text style={styles.hint}>
+          PIN tidak ditampilkan dan tidak disimpan apa-adanya. FaceID perlu
+          development build, bukan Expo Go.
+        </Text>
       </View>
 
       <TouchableOpacity
@@ -240,6 +340,7 @@ const styles = StyleSheet.create({
     backgroundColor: ACareColors.white,
   },
   secondaryButtonText: { fontSize: 13, fontWeight: '700', color: ACareColors.slate700 },
+  disabledText: { color: ACareColors.slate400 },
   logoutButton: {
     borderRadius: 10,
     paddingVertical: 12,
