@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import {
   authenticateWithBiometric,
   isBiometricAvailable,
@@ -43,8 +44,20 @@ const ROLE_LABELS = {
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { currentUser, role, showFullName, setShowFullName, updateProfileName, logout } =
-    useACare();
+  const {
+    currentUser,
+    role,
+    showFullName,
+    setShowFullName,
+    updateProfileName,
+    logout,
+    refresh,
+    simulationMode,
+  } = useACare();
+  const network = useNetworkStatus();
+  const isOffline =
+    network.ready &&
+    (!network.isConnected || network.isInternetReachable === false);
   const [draftName, setDraftName] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const nameValue = draftName ?? currentUser.name;
@@ -58,6 +71,9 @@ export default function SettingsScreen() {
   // Week 5: bukti token dipakai otomatis pada endpoint terlindungi.
   const [protectedResult, setProtectedResult] = useState<string | null>(null);
   const [protectedBusy, setProtectedBusy] = useState(false);
+
+  // Week 6: retry memakai jalur refresh yang sama dengan layar data.
+  const [networkMessage, setNetworkMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -126,6 +142,15 @@ export default function SettingsScreen() {
     } finally {
       setProtectedBusy(false);
     }
+  }
+
+  function handleRetryConnection() {
+    setNetworkMessage(
+      isOffline
+        ? 'Masih offline. Periksa koneksi, lalu tekan lagi.'
+        : 'Sinkronisasi ulang dijalankan.'
+    );
+    void refresh();
   }
 
   return (
@@ -284,6 +309,34 @@ export default function SettingsScreen() {
           Tanpa EXPO_PUBLIC_API_URL, respons 200 adalah simulasi lokal yang tetap
           memeriksa token — bukan bukti server.
         </Text>
+      </View>
+
+      {/* Week 6: deteksi koneksi nyata + retry, bukan sekadar simulasi. */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Koneksi (Week 6)</Text>
+        <Text style={styles.hint}>
+          {!network.ready
+            ? 'Membaca status jaringan perangkat…'
+            : isOffline
+              ? 'Tidak ada koneksi internet. Periksa koneksi Anda dan coba lagi.'
+              : `Terhubung${network.type ? ` (${network.type})` : ''}${
+                  network.isInternetReachable === false
+                    ? ' — internet belum dapat dijangkau'
+                    : ''
+                }.`}
+        </Text>
+        <Text style={styles.hint}>
+          Deteksi nyata memakai expo-network. Simulasi Week 6 tetap di menu akun
+          (mode: {simulationMode}).
+        </Text>
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={handleRetryConnection}
+          accessibilityRole="button"
+          accessibilityLabel="Coba lagi memuat data">
+          <Text style={styles.secondaryButtonText}>Coba Lagi (Muat Ulang Data)</Text>
+        </TouchableOpacity>
+        {networkMessage ? <Text style={styles.feedback}>{networkMessage}</Text> : null}
       </View>
 
       <TouchableOpacity

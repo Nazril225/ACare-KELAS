@@ -25,6 +25,7 @@ import {
 
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
+import { useNetworkStatus } from '@/hooks/use-network-status';
 import { UserRole } from '@/types/acare';
 
 interface AccountMenuButtonProps {
@@ -87,6 +88,7 @@ export function AccountMenuButton({
     refresh,
   } = useACare();
   const [open, setOpen] = useState(false);
+  const network = useNetworkStatus();
 
   function pickDemoRole(nextRole: UserRole) {
     setDemoViewRole(nextRole);
@@ -186,6 +188,15 @@ export function AccountMenuButton({
                 <Text style={styles.sheetTitle}>Simulasi Jaringan (Week 6)</Text>
                 <Text style={styles.sheetSubtitle}>
                   Uji skenario gagal tanpa HTTP nyata. Logout akan mereset ke Online.
+                </Text>
+                <Text style={styles.sheetSubtitle}>
+                  Koneksi perangkat (expo-network):{' '}
+                  {!network.ready
+                    ? 'membaca…'
+                    : network.isConnected &&
+                        network.isInternetReachable !== false
+                      ? `online${network.type ? ` · ${network.type}` : ''}`
+                      : 'offline'}
                 </Text>
 
                 {(['online', 'offline', 'server-error'] as const).map((mode) => {
