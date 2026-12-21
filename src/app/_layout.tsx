@@ -2,7 +2,13 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-rout
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { AppState, StyleSheet, useColorScheme, View } from 'react-native';
+import {
+  AppState,
+  Platform,
+  StyleSheet,
+  useColorScheme,
+  View,
+} from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { DemoPreviewBanner } from '@/components/demo-preview-banner';
@@ -11,14 +17,17 @@ import { ACareProvider, useACare } from '@/context/acare-context';
 SplashScreen.preventAutoHideAsync();
 
 // Task 03 (Week 11): handler agar notifikasi tetap tampil saat app foreground.
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+// expo-notifications hanya mendukung Android/iOS; di web dipanggil akan error.
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+}
 
 /**
  * RootNavigator — menentukan grup layar aktif berdasarkan status autentikasi
@@ -77,8 +86,11 @@ function RootNavigator() {
 }
 
 // Task 03 (Week 11): baca payload saat notifikasi ditekan lalu navigasi (deep link).
+// Observer ini hanya dipasang di native; API notifikasi tidak tersedia di web.
 function useNotificationObserver() {
   useEffect(() => {
+    if (Platform.OS === 'web') return;
+
     function redirect(notification: Notifications.Notification) {
       const url = notification.request.content.data?.url;
       if (typeof url === 'string') {

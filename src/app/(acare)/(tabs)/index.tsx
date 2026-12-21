@@ -67,14 +67,6 @@ export default function HomeCustomerScreen() {
     });
   }
 
-  function handleOpenSensorDemo() {
-    router.push('/sensor-demo');
-  }
-
-  function handleOpenPraktikum() {
-    router.push('/(acare)/praktikum');
-  }
-
   // ── Nama sapaan ────────────────────────────────────────────────────────────
 
   const firstName = currentUser.name.split(' ')[0];
@@ -137,29 +129,6 @@ export default function HomeCustomerScreen() {
 
         {/* Visual dekoratif */}
         <Text style={styles.heroEmoji}>❄️</Text>
-      </View>
-
-      {/* ── Week 7: Demo Sensor ───────────────────────────────────────────── */}
-      <View style={styles.demoButtons}>
-        <TouchableOpacity
-          style={styles.praktikumDemoButton}
-          activeOpacity={0.8}
-          onPress={handleOpenPraktikum}
-          accessibilityRole="button"
-          accessibilityLabel="Buka Fitur Tambahan">
-          <Text style={styles.praktikumDemoButtonText}>
-            Fitur Tambahan
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.sensorDemoButton}
-          activeOpacity={0.8}
-          onPress={handleOpenSensorDemo}
-          accessibilityRole="button"
-          accessibilityLabel="Buka Sensor dan Kamera">
-          <Text style={styles.sensorDemoButtonText}>Sensor & Kamera</Text>
-        </TouchableOpacity>
       </View>
 
       {/* ── C. Section Pilih Layanan ───────────────────────────────────────── */}
@@ -431,44 +400,4 @@ const styles = StyleSheet.create({
     color: ACareColors.white,
   },
 
-  // ── Week 7: Sensor Demo Button ─────────────────────────────────────────────
-  demoButtons: {
-    gap: 10,
-  },
-  praktikumDemoButton: {
-    backgroundColor: ACareColors.primary,
-    borderRadius: 14,
-    paddingVertical: 13,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    shadowColor: ACareColors.primaryDark,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  praktikumDemoButtonText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: ACareColors.white,
-  },
-  sensorDemoButton: {
-    backgroundColor: ACareColors.white,
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: ACareColors.primary,
-    shadowColor: ACareColors.slate900,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  sensorDemoButtonText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: ACareColors.primary,
-  },
 });

@@ -3,14 +3,14 @@
  *
  * Menampilkan:
  *  - Header dengan nama pelanggan dan total pesanan
- *  - Filter tab: "Semua", "Aktif", "Selesai"
+ *  - Hanya pesanan aktif (selesai/dibatalkan ada di tab Riwayat)
  *  - Daftar pesanan customer menggunakan ActiveOrderCard
  *  - Empty state informatif jika belum ada pesanan, lengkap dengan tombol "Pesan Layanan"
  *
  * Mengambil data langsung dari ACareContext (Stage 1) via useACare().
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -26,16 +26,12 @@ import { RequestState } from '@/components/acare/request-state';
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 
-type OrderFilter = 'semua' | 'aktif' | 'selesai';
-
 const BOTTOM_NAV_HEIGHT = 80;
 
 export default function OrdersScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { currentUser, orders, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
-  // Default "Aktif": tab ini difokuskan ke pesanan yang masih berjalan.
-  const [filter, setFilter] = useState<OrderFilter>('aktif');
 
   // Filter pesanan milik currentUser
   const myOrders = useMemo(() => {
@@ -49,19 +45,9 @@ export default function OrdersScreen() {
     );
   }, [myOrders]);
 
-  // Pesanan selesai / dibatalkan
-  const historyOrders = useMemo(() => {
-    return myOrders.filter(
-      (o) => o.status === 'Selesai' || o.status === 'Dibatalkan'
-    );
-  }, [myOrders]);
-
-  // Pesanan yang ditampilkan sesuai filter
-  const displayedOrders = useMemo(() => {
-    if (filter === 'aktif') return activeOrders;
-    if (filter === 'selesai') return historyOrders;
-    return myOrders;
-  }, [filter, myOrders, activeOrders, historyOrders]);
+  // Tab Pesanan hanya menampilkan pesanan yang masih berjalan.
+  // Pesanan selesai/dibatalkan tersedia di tab Riwayat.
+  const displayedOrders = activeOrders;
 
   function handleOrderPress(order: typeof displayedOrders[number]) {
     router.push({
@@ -91,7 +77,7 @@ export default function OrdersScreen() {
         <View>
           <Text style={styles.headerTitle}>Daftar Pesanan</Text>
           <Text style={styles.headerSubtitle}>
-            {currentUser.name} • {myOrders.length} Pesanan Tercatat
+            {currentUser.name} • {activeOrders.length} Pesanan Aktif
           </Text>
         </View>
 
@@ -102,45 +88,6 @@ export default function OrdersScreen() {
           accessibilityRole="button"
           accessibilityLabel="Buat Pesanan Baru">
           <Text style={styles.addOrderBtnText}>+ Pesan</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* ── Filter Tabs ─────────────────────────────────────────────────────── */}
-      <View style={styles.filterTabsRow}>
-        <TouchableOpacity
-          style={[styles.filterTab, filter === 'semua' && styles.filterTabActive]}
-          onPress={() => setFilter('semua')}>
-          <Text
-            style={[
-              styles.filterTabText,
-              filter === 'semua' && styles.filterTabTextActive,
-            ]}>
-            Semua ({myOrders.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.filterTab, filter === 'aktif' && styles.filterTabActive]}
-          onPress={() => setFilter('aktif')}>
-          <Text
-            style={[
-              styles.filterTabText,
-              filter === 'aktif' && styles.filterTabTextActive,
-            ]}>
-            Aktif ({activeOrders.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.filterTab, filter === 'selesai' && styles.filterTabActive]}
-          onPress={() => setFilter('selesai')}>
-          <Text
-            style={[
-              styles.filterTabText,
-              filter === 'selesai' && styles.filterTabTextActive,
-            ]}>
-            Selesai / Dibatalkan ({historyOrders.length})
-          </Text>
         </TouchableOpacity>
       </View>
 
@@ -160,17 +107,9 @@ export default function OrdersScreen() {
       {displayedOrders.length === 0 && !syncError ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>📋</Text>
-          <Text style={styles.emptyTitle}>
-            {filter === 'aktif'
-              ? 'Tidak ada pesanan aktif.'
-              : filter === 'selesai'
-              ? 'Belum ada riwayat pesanan selesai.'
-              : 'Belum ada pesanan.'}
-          </Text>
+          <Text style={styles.emptyTitle}>Tidak ada pesanan aktif.</Text>
           <Text style={styles.emptySubtitle}>
-            {filter === 'aktif'
-              ? 'Pesanan yang sedang diproses atau dikerjakan akan muncul di sini.'
-              : 'Pesan layanan servis AC dengan mudah sekarang juga!'}
+            Pesanan yang sedang diproses atau dikerjakan akan muncul di sini.
           </Text>
 
           <TouchableOpacity
@@ -240,34 +179,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: ACareColors.white,
-  },
-
-  // ── Filter Tabs ─────────────────────────────────────────────────────────────
-  filterTabsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
-  },
-  filterTab: {
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    backgroundColor: ACareColors.white,
-    borderWidth: 1,
-    borderColor: ACareColors.slate200,
-  },
-  filterTabActive: {
-    backgroundColor: ACareColors.primary,
-    borderColor: ACareColors.primary,
-  },
-  filterTabText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: ACareColors.slate600,
-  },
-  filterTabTextActive: {
-    color: ACareColors.white,
-    fontWeight: '700',
   },
 
   // ── Orders List ─────────────────────────────────────────────────────────────

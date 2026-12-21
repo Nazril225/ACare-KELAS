@@ -3,22 +3,34 @@
 Dokumen ini mencatat pengujian yang **benar-benar dijalankan** pada
 `PROJECT_ACARE_KELAS`, bukan sekadar klaim. Tanggal pengujian: 13 November 2026.
 
+> Pembaruan 21 Desember 2026: alur customer sudah dirapikan. **Pesanan** hanya
+> berisi pesanan aktif, **Riwayat** hanya selesai/dibatalkan. Tab **Profil** dan
+> **Pengaturan** digabung menjadi satu tab **Akun** agar tidak membingungkan;
+> semua fitur lama tetap ada di dalamnya dan dikelompokkan jelas (identitas,
+> preferensi, keamanan, notifikasi, status akun, lalu bagian teknis/praktikum).
+> Tombol demo di Home dan alat simulasi teknis di menu avatar sudah dikeluarkan
+> dari alur utama customer; rute praktikum tetap ada. Baris lama yang menyebut
+> panel teknis "tidak ditampilkan" dibaca sebagai bukti sebelum fitur-fiturnya
+> dikembalikan ke tab Akun.
+
 ## Peta Alur Singkat (struktur tab)
 
 | Tab | Isi utama | Bukti materi |
 | --- | --- | --- |
 | Home | Sapaan dan ringkasan layanan | Week 1, Week 12 |
-| Pesanan | Fokus ke pesanan **Aktif**; filter **Semua / Aktif / Selesai / Dibatalkan** | Week 10 (lokasi & geofence di alur booking) |
-| Riwayat | Pesanan **Selesai atau Dibatalkan** | Regresi alur ACare |
-| Profil | Identitas, **Simpan Nama**, notifikasi, **Keluar (Logout)** | Week 11, Week 12 |
-| Pengaturan | Preferensi, keamanan, API terlindungi, status koneksi | Week 3, Week 5, Week 6, Week 12 |
+| Pesanan | Hanya pesanan **Aktif** (tanpa filter tab) | Week 10 (lokasi & geofence di alur booking) |
+| Riwayat | Hanya pesanan **Selesai atau Dibatalkan** (filter Selesai/Dibatalkan) | Regresi alur ACare |
+| Akun | Identitas & preferensi, keamanan (PIN/biometrik), notifikasi, status akun, fitur teknis/praktikum, dan **Keluar (Logout)** | Week 3, 5, 6, 11, 12 |
 
-Peran yang ditampilkan di Profil dan Pengaturan adalah **Peran akun**
-(`sessionRole`). Saat pratinjau demo aktif, keterangan **"Sedang melihat sebagai
-… (pratinjau demo)"** sengaja dipisah supaya tidak tertukar dengan peran login.
-Pratinjau peran tetap dipertahankan sebagai bukti Week 5A/12, tetapi dibatasi:
-lintas peran hanya untuk akun admin; customer/teknisi hanya melihat perannya
-sendiri.
+Tab **Akun** memakai ikon orang (`person`) di iOS/Android dan emoji 👤 di web,
+sesuai nama tab. Rute lama `/settings` kini langsung mengalihkan ke halaman Akun,
+jadi tautan lama tidak patah.
+
+Peran yang ditampilkan di Akun adalah **Peran akun** (`sessionRole`). Saat
+pratinjau demo aktif, keterangan **"Sedang melihat sebagai … (pratinjau demo)"**
+sengaja dipisah supaya tidak tertukar dengan peran login. Pratinjau peran tetap
+dipertahankan sebagai bukti Week 5A/12, tetapi sekarang hanya tersedia di menu
+akun admin. Customer/teknisi melihat menu akun biasa tanpa alat demo/teknis.
 
 ## 1. Lingkungan
 
@@ -43,6 +55,21 @@ sendiri.
 | `npx expo export --platform web` | **PASS** | Semua rute diekspor ke `dist/`, termasuk `/praktikum`, `/praktikum/modul1`, `/praktikum/modul2`, `/praktikum/teknisi`, `/praktikum/teknisi/[id]`, `/praktikum/docs`, dan `/praktikum/docs/[...slug]`. |
 | `npx expo config --type public` | **PASS** | Plugin `expo-camera` dan `expo-sensors` terbaca; Android mendapat `android.permission.CAMERA`. |
 | `npx expo-doctor` | **PARTIAL** (19/20) | Gagal pada kesesuaian versi: 19 paket patch/minor lebih lama dari yang diharapkan SDK 58. Tidak di-upgrade karena perubahan dependency harus disetujui. |
+
+> Validasi ulang 21 Desember 2026: `npx eslint src --cache=false` **PASS** dan
+> `npx expo export --platform web` **PASS**. `npx tsc --noEmit` tidak menampilkan
+> error dari `src/`; kegagalannya hanya pada dependency backend yang belum
+> terpasang di root workspace (`@nestjs/*`, `@prisma/*`, `dotenv/config`).
+> Observer notifikasi di root layout juga sudah diguard dengan
+> `Platform.OS !== 'web'` karena `expo-notifications` hanya mendukung Android/iOS.
+> Halaman Login di `http://localhost:19007` sudah dirender ulang memakai Chrome
+> headless tanpa error `getLastNotificationResponse`.
+>
+> Validasi setelah penggabungan tab: `npx eslint src --cache=false` **PASS**,
+> `npx expo export --platform web` **PASS**, tidak ada error TypeScript dari
+> `src/`, dan `git diff --check` bersih. Semua pemanggilan API notifikasi di tab
+> Akun juga diguard dengan `Platform.OS !== 'web'`; di web tombol notifikasi
+> menampilkan pesan "hanya tersedia di iOS/Android".
 
 ## 3. Uji API Eksternal (Modul 3)
 
@@ -70,6 +97,11 @@ Uji runtime di browser (setelah login demo):
 Pengujian dilakukan dengan Chrome headless (viewport 390×844, device scale
 factor 2) terhadap `npx expo start --web`, login sebagai
 `customer@acare.demo` / `acare-2026`.
+
+> Catatan: baris **Home → Fitur Tambahan** dan **Home → Sensor & Kamera**
+> berikut adalah bukti lama sebelum perapian alur. Kedua tombol sudah tidak
+> ditampilkan di Home customer; halamannya tetap bisa dibuka lewat rute
+> `/praktikum` dan `/sensor-demo`.
 
 | Langkah | Hasil |
 | --- | --- |
@@ -116,7 +148,7 @@ yang sudah dibatasi.
 
 | File | Isi |
 | --- | --- |
-| `00-home-customer.png` | Home customer setelah login, dengan tombol Fitur Tambahan dan Sensor & Kamera. |
+| `00-home-customer.png` | Home customer setelah login (bukti lama: masih menampilkan tombol Fitur Tambahan dan Sensor & Kamera; sekarang disembunyikan). |
 | `01-hub-praktikum.png` | Hub `/praktikum` berisi tautan Modul 1–3, docs, dan sensor. |
 | `02-modul1-sintaks-ui.png` | Bukti Modul 1: komponen, Ionicons, styling, loop. |
 | `03-modul2-react-router.png` | Bukti Modul 2: hooks, context, router, `setParams`, Link. |
@@ -137,7 +169,7 @@ dijalankan untuk menaikkan status Week 7 dan kesiapan kamera dari
 1. Jalankan `npx expo start`, lalu buka proyek di Expo Go pada iPhone/Android
    (atau development build karena `app.json` memakai config plugin).
 2. Login `customer@acare.demo` / `acare-2026`.
-3. Home → **Sensor & Kamera**.
+3. Buka rute `/sensor-demo` (tombol Home sudah disembunyikan dari alur utama).
 4. Izinkan akses motion bila diminta.
 5. Gerakkan/miringkan perangkat:
    - Nilai **X**, **Y**, **Z** harus berubah real-time.
@@ -242,14 +274,20 @@ native dibuat dengan `eas build --profile development --platform android`
 (atau `ios`) agar plugin `expo-local-authentication`, `expo-location`, dan
 `expo-notifications` benar-benar terpasang.
 
-| Minggu | Langkah uji | Yang harus terlihat |
+> Catatan perapian alur: panel teknis Week 3/5/6/11 tidak lagi dipisah di tab
+> Pengaturan/Profil, melainkan **dikembalikan ke dalam tab Akun** dengan label
+> "Fitur Teknis & Bukti Praktikum" di bagian bawah. Alat simulasi jaringan di
+> menu avatar tetap tidak ditampilkan untuk customer; deteksi jaringan nyata
+> memakai `expo-network` di tab Akun.
+
+| Minggu | Langkah uji (tab **Akun**) | Yang harus terlihat |
 | --- | --- | --- |
-| Week 3 | Settings → **Keamanan** → aktifkan PIN 4–8 digit, lalu tekan **Buka Kunci dengan Biometrik**. Daftarkan Face ID/sidik jari di pengaturan HP lebih dulu. | Status PIN `aktif`; prompt biometrik OS muncul dan berhasil. Jika hardware tidak ada, tombol disable dan teks jujur "tidak tersedia". |
-| Week 5 | Login → Settings → **API Terlindungi** → **Uji Request dengan Token**, lalu **Profil → Keluar (Logout)** dan ulangi. | Token dikirim sebagai `Authorization: Bearer <token>`; sukses menampilkan 200 + profil. Setelah logout, respons `401 UNAUTHORIZED`. Tanpa `EXPO_PUBLIC_API_URL`, status diberi label **simulasi lokal**. |
-| Week 6 | Matikan internet → Settings → **Status Koneksi** → tekan **Coba Lagi**; nyalakan lagi. | Teks "Tidak ada koneksi internet. Periksa koneksi Anda dan coba lagi." → lalu "Terhubung (WIFI/CELLULAR)". Mode simulasi tetap bisa diuji lewat menu avatar. |
+| Week 3 | Akun → **Keamanan** → isi PIN 4–8 angka → **Aktifkan / Ganti PIN** → **Buka Kunci dengan Biometrik** → **Hapus PIN**. | Status PIN berubah menjadi `aktif`; pesan digest tersimpan; prompt biometrik OS muncul di perangkat yang mendukung (di web: "tidak tersedia"). |
+| Week 5 | Akun → **Fitur Teknis & Bukti Praktikum** → **API Terlindungi** → **Uji Request dengan Token**, lalu logout dan uji lagi. | `200 · server/simulasi lokal · nama (email)` saat ada token; `401 UNAUTHORIZED` setelah logout. |
+| Week 6 | Akun → **Fitur Teknis & Bukti Praktikum** → **Status Koneksi** → matikan internet → **Coba Lagi (Muat Ulang Data)** → nyalakan lagi. | Teks offline berubah menjadi "Terhubung (WIFI/CELLULAR)" setelah retry. Mode uji jaringan di menu avatar tidak dipakai customer. |
 | Week 10 | Booking → **Ambil Lokasi Saat Ini** → **Aktifkan Geofence Latar Belakang**. Saat diminta izin, pilih **Always / Always Allow / Izinkan sepanjang waktu**. Keluar lalu masuk area kampus `-7.9666, 112.6326` radius 500 m. | Status "Geofence aktif"; notifikasi lokal judul **ACare** muncul saat masuk area. Tekan **Matikan Geofence** setelah uji agar GPS tidak terus aktif. |
-| Week 11 | Profil → **Notifikasi** → **Daftarkan Perangkat / Ambil Token** → **Kirim Notifikasi Contoh** → **Kirim Notifikasi ke Perangkat**. Uji juga saat app foreground, background, dan ditutup; ketuk notifikasinya. | Token perangkat (Expo Push Token) tampil; baris **Pendaftaran perangkat** berubah dari "Belum didaftarkan" menjadi "Tersimpan di server" (atau jujur "SIMULASI LOKAL" bila backend belum ada). Ketukan notifikasi membuka halaman orders. |
-| Week 12 | **Profil** → ubah nama → tekan **Simpan Nama** → buka Home dan Settings → di **Settings** toggle "Tampilkan nama lengkap" → tutup dan buka ulang aplikasi. | Nama yang sama tampil di ketiga halaman; preferensi tetap aktif setelah restart (AsyncStorage). |
+| Week 11 | Akun → **Notifikasi** → **Daftarkan Perangkat / Ambil Token** → **Kirim Notifikasi Contoh** → ketuk notifikasi. | Expo Push Token tampil dan status pendaftaran/server terlihat; notifikasi uji membuka halaman Pesanan lewat `data.url`. Di web tombol memberi pesan "hanya tersedia di iOS/Android". |
+| Week 12 | **Akun** → ubah nama → **Simpan Nama** → buka Home → kembali ke **Akun** → toggle "Tampilkan nama lengkap di Home" → tutup dan buka ulang aplikasi. | Nama yang sama tampil di Home dan Akun; preferensi tetap aktif setelah restart (AsyncStorage). Rute `/settings` lama otomatis mengarah ke Akun. |
 
 Cara mengecek bukti:
 
@@ -281,8 +319,12 @@ adb install -r /path/to/ACare-preview.apk
 ```
 
 Atau buka halaman build di `https://expo.dev` memakai HP yang sama, lalu unduh
-dan pasang APK. Nama label di build ini sudah dinetralisir: **Fitur Tambahan**,
-**Sensor & Kamera**, **API Terlindungi**, dan **Status Koneksi**.
+dan pasang APK. Fitur demo Home (**Fitur Tambahan**, **Sensor & Kamera**) sudah tidak
+ditampilkan di alur utama customer; rute praktikum tetap ada untuk keperluan
+materi. Fitur Week 3/5/6/11 (PIN/biometrik, API terlindungi, status koneksi,
+notifikasi) kini tersedia lagi di tab **Akun**, dikelompokkan pada bagian
+berlabel "Fitur Teknis & Bukti Praktikum" kecuali PIN/biometrik dan notifikasi
+yang ada di bagian tersendiri.
 
 | No | Skenario final QA (Week 14) | Status | Bukti |
 | --- | --- | --- | --- |

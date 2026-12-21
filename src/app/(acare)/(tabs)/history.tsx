@@ -3,7 +3,7 @@
  *
  * Menampilkan:
  *  - Header riwayat pesanan
- *  - Tab filter: "Semua", "Selesai", "Dibatalkan"
+ *  - Tab filter: "Selesai", "Dibatalkan"
  *  - Daftar kartu pesanan riwayat dengan ID, layanan, tanggal, total biaya, dan status badge
  *  - Setiap item dapat ditekan untuk membuka halaman detail pesanan
  *  - Empty state informatif dengan tombol aksi "Pesan Layanan"
@@ -28,7 +28,7 @@ import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
 import { Order } from '@/types/acare';
 
-type HistoryFilter = 'semua' | 'selesai' | 'dibatalkan';
+type HistoryFilter = 'selesai' | 'dibatalkan';
 
 const BOTTOM_NAV_HEIGHT = 80;
 
@@ -36,7 +36,7 @@ export default function HistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { currentUser, historyCustomerOrders, syncError, isRefreshing, lastSyncAt, refresh } = useACare();
-  const [filter, setFilter] = useState<HistoryFilter>('semua');
+  const [filter, setFilter] = useState<HistoryFilter>('selesai');
 
   // Filter pesanan riwayat
   const completedOrders = useMemo(() => {
@@ -48,10 +48,8 @@ export default function HistoryScreen() {
   }, [historyCustomerOrders]);
 
   const displayedOrders = useMemo(() => {
-    if (filter === 'selesai') return completedOrders;
-    if (filter === 'dibatalkan') return cancelledOrders;
-    return historyCustomerOrders;
-  }, [filter, historyCustomerOrders, completedOrders, cancelledOrders]);
+    return filter === 'dibatalkan' ? cancelledOrders : completedOrders;
+  }, [filter, completedOrders, cancelledOrders]);
 
   function handleOrderPress(order: Order) {
     router.push({
@@ -98,20 +96,6 @@ export default function HistoryScreen() {
       {/* ── Filter Tabs ─────────────────────────────────────────────────────── */}
       <View style={styles.filterTabsRow}>
         <TouchableOpacity
-          style={[styles.filterTab, filter === 'semua' && styles.filterTabActive]}
-          onPress={() => setFilter('semua')}
-          accessibilityRole="tab"
-          accessibilityLabel="Filter Semua Riwayat">
-          <Text
-            style={[
-              styles.filterTabText,
-              filter === 'semua' && styles.filterTabTextActive,
-            ]}>
-            Semua ({historyCustomerOrders.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
           style={[styles.filterTab, filter === 'selesai' && styles.filterTabActive]}
           onPress={() => setFilter('selesai')}
           accessibilityRole="tab"
@@ -157,16 +141,14 @@ export default function HistoryScreen() {
         <View style={styles.emptyState}>
           <Text style={styles.emptyIcon}>🕐</Text>
           <Text style={styles.emptyTitle}>
-            {filter === 'selesai'
-              ? 'Belum ada pesanan yang selesai.'
-              : filter === 'dibatalkan'
+            {filter === 'dibatalkan'
               ? 'Tidak ada pesanan yang dibatalkan.'
-              : 'Belum ada riwayat pesanan.'}
+              : 'Belum ada pesanan yang selesai.'}
           </Text>
           <Text style={styles.emptySubtitle}>
-            {filter === 'selesai'
-              ? 'Pesanan yang telah tuntas dikerjakan teknisi akan tercatat di sini.'
-              : 'Riwayat layanan servis AC Anda yang telah selesai atau dibatalkan akan tampil di sini.'}
+            {filter === 'dibatalkan'
+              ? 'Pesanan yang dibatalkan akan tampil di sini.'
+              : 'Pesanan yang telah tuntas dikerjakan teknisi akan tercatat di sini.'}
           </Text>
 
           <TouchableOpacity

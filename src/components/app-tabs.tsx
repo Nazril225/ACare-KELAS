@@ -22,7 +22,8 @@ export default function AppTabs() {
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/home.png')}
+          sf="house"
+          md="home"
           renderingMode="template"
         />
       </NativeTabs.Trigger>
@@ -31,7 +32,8 @@ export default function AppTabs() {
       <NativeTabs.Trigger name="orders">
         <NativeTabs.Trigger.Label>Pesanan</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/orders.png')}
+          sf="list.bullet.rectangle.portrait"
+          md="receipt_long"
           renderingMode="template"
         />
       </NativeTabs.Trigger>
@@ -40,25 +42,18 @@ export default function AppTabs() {
       <NativeTabs.Trigger name="history">
         <NativeTabs.Trigger.Label>Riwayat</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/history.png')}
+          sf="clock.arrow.circlepath"
+          md="history"
           renderingMode="template"
         />
       </NativeTabs.Trigger>
 
-      {/* ── Tab 4: Profil ────────────────────────────────── */}
+      {/* ── Tab 4: Akun (Profil + Pengaturan digabung) ─── */}
       <NativeTabs.Trigger name="profile">
-        <NativeTabs.Trigger.Label>Profil</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Akun</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/profile.png')}
-          renderingMode="template"
-        />
-      </NativeTabs.Trigger>
-
-      {/* ── Tab 5: Pengaturan (Week 12) ─────────────────── */}
-      <NativeTabs.Trigger name="settings">
-        <NativeTabs.Trigger.Label>Pengaturan</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/explore.png')}
+          sf="person"
+          md="person"
           renderingMode="template"
         />
       </NativeTabs.Trigger>

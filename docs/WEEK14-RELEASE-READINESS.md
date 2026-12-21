@@ -9,6 +9,7 @@ belum.
 
 | Aspek | Bukti di repo | Catatan |
 | --- | --- | --- |
+| Alur akun customer | `src/components/app-tabs.tsx`, `src/components/app-tabs.web.tsx`, `src/app/(acare)/(tabs)/profile.tsx`, `src/app/(acare)/(tabs)/settings.tsx` | Tab **Profil + Pengaturan digabung jadi Akun** (4 tab). Semua fitur lama tetap ada dan dikelompokkan: identitas, preferensi, keamanan, notifikasi, status akun, fitur teknis/praktikum, logout. `/settings` jadi redirect; API notifikasi diguard untuk web. |
 | UI responsif | `app.json` (`ios.supportsTablet: true`) dan `src/app/(admin)/index.tsx` (`maxWidth: 900`, `alignSelf: 'center'`) | Dashboard tetap memakai safe area insets dari kode sebelumnya. |
 | Error handling | `src/components/acare/request-state.tsx` | Klasifikasi ditambah untuk `TIMEOUT`, `VALIDATION_ERROR`, `NOT_FOUND`, `UNAUTHORIZED`, dan `CONFLICT`; tombol retry tetap tersedia. |
 | Konfigurasi lingkungan | `.env.example`, `src/services/http/http-config.ts`, `src/services/service-config.ts` | `EXPO_PUBLIC_*` hanya berisi nilai publik; HTTP tidak aktif tanpa mode eksplisit. |
@@ -33,26 +34,37 @@ belum.
 Catatan: identifier `com.acare.kelas` perlu diverifikasi keunikan serta
 kesesuaian akun Expo/Apple/Google sebelum submit ke toko aplikasi.
 
-## Perintah production build
+## Build EAS
+
+Project sudah terhubung ke EAS: `@nsrilh/project_mobile`
+(project ID `73e19936-878f-44a1-b5bc-f8a37cc6e898`, tersimpan di `app.json`).
+Nilai `buildType` produksi juga diperbaiki ke `app-bundle` sesuai skema `eas.json`
+terbaru.
 
 ```bash
+# APK untuk instalasi langsung dan demo (disarankan untuk Week 14)
+npx eas-cli build --platform android --profile preview
+
+# AAB untuk distribusi Google Play
 npx eas-cli build --platform android --profile production
-npx eas-cli build --platform ios --profile production
 ```
 
-Build **belum dijalankan** di sesi ini karena membutuhkan akun EAS dan
-credential signing. Setelah build dihasilkan, binary tetap harus dipasang dan
-dijalankan pada perangkat nyata sebelum ditandai siap rilis.
+iOS sengaja dilewati karena membutuhkan akun Apple Developer dan credential
+signing. Setelah build dihasilkan, binary tetap harus dipasang dan dijalankan
+pada perangkat nyata sebelum ditandai siap rilis.
 
-## Final QA — status jujur
+## Definition of Done — Sprint 12
 
-| Pemeriksaan | Status saat ini |
+| Kriteria materi | Bukti/status saat ini |
 | --- | --- |
-| Lint, TypeScript mobile, export web | Sudah diverifikasi pada Week 13; diulang pada commit ini. |
-| Alur login/navigasi utama | Perlu diuji ulang pada build produksi. |
-| Notifikasi, lokasi, kamera, sensor | Perlu diuji pada perangkat nyata. |
-| Kompatibilitas phone/tablet & Android/iOS | Konfigurasi siap; pengujian perangkat belum dilakukan. |
-| Production build, install, dan demo artifact | Belum dilakukan. |
+| UI final konsisten dan responsif | PASS (kode): `supportsTablet`, `maxWidth: 900`, safe area; tombol praktikum/sensor disembunyikan dari alur customer, rute tetap ada. Tab customer jadi 4 (Home, Pesanan, Riwayat, **Akun**); Profil + Pengaturan digabung tanpa menghapus fitur. |
+| Error handling diuji | PASS (kode) / UNVERIFIED (perangkat): `request-state.tsx` + tombol retry; lihat Bagian 12 `PENGUJIAN.md`. |
+| Production config dan security ditinjau | PASS (audit): environment, permission, HTTPS, dan logging sudah diperiksa di atas. |
+| Application ID dan versioning benar | PASS (config): `com.acare.kelas`, versi `1.0.0`, `versionCode` 1, `buildNumber` 1. |
+| Final validation selesai | UNVERIFIED: checklist QA perangkat di Bagian 12 belum diisi. |
+| Production build berhasil dibuat | Build Android `preview` dijalankan pada commit ini; hasil dicatat di Bagian 12. |
+| Build diinstal dan dijalankan | UNVERIFIED: menunggu instalasi APK di HP. |
+| Demo dan bukti pengujian tersedia | UNVERIFIED: menunggu screenshot/log dari perangkat. |
 
 Checklist di materi bukan pengganti bukti. Tandai selesai hanya setelah
 skenario benar-benar dijalankan pada hasil build produksi.

@@ -27,7 +27,6 @@ import {
 
 import { ACareColors } from '@/constants/theme';
 import { useACare } from '@/context/acare-context';
-import { useNetworkStatus } from '@/hooks/use-network-status';
 import { UserRole } from '@/types/acare';
 
 interface AccountMenuButtonProps {
@@ -85,18 +84,11 @@ export function AccountMenuButton({
     isDemoPreviewing,
     setDemoViewRole,
     logout,
-    simulationMode,
-    setSimulationMode,
-    refresh,
   } = useACare();
   const [open, setOpen] = useState(false);
-  const network = useNetworkStatus();
 
-  // Admin boleh pratinjau semua peran; akun lain hanya perannya sendiri.
-  const visibleRoleOptions =
-    sessionRole === 'admin'
-      ? ROLE_OPTIONS
-      : ROLE_OPTIONS.filter((option) => option.role === sessionRole);
+  // Menu demo hanya untuk admin. Pelanggan/teknisi melihat aksi akun biasa.
+  const showDemoTools = demoMode && sessionRole === 'admin';
 
   function pickDemoRole(nextRole: UserRole) {
     if (sessionRole !== 'admin' && nextRole !== sessionRole) return;
@@ -152,15 +144,18 @@ export function AccountMenuButton({
               </View>
             ) : null}
 
-            <Text style={styles.sheetTitle}>Ganti Tampilan Peran</Text>
+            <Text style={styles.sheetTitle}>
+              {showDemoTools ? 'Menu Admin' : 'Menu Akun'}
+            </Text>
             <Text style={styles.sheetSubtitle}>
-              Mengganti tampilan area untuk presentasi. Bukan login, bukan
-              otorisasi; perubahan hanya pada data mock.
+              {showDemoTools
+                ? 'Opsi tampilan untuk keperluan presentasi.'
+                : 'Kelola sesi akun Anda.'}
             </Text>
 
-            {demoMode ? (
+            {showDemoTools ? (
               <>
-                {visibleRoleOptions.map((option) => {
+                {ROLE_OPTIONS.map((option) => {
                   const isActive = role === option.role;
                   return (
                     <TouchableOpacity
@@ -194,82 +189,22 @@ export function AccountMenuButton({
                 })}
 
                 <View style={styles.divider} />
-                <Text style={styles.sheetTitle}>Uji Koneksi</Text>
-                <Text style={styles.sheetSubtitle}>
-                  Uji skenario gagal tanpa HTTP nyata. Logout akan mereset ke Online.
-                </Text>
-                <Text style={styles.sheetSubtitle}>
-                  Koneksi perangkat (expo-network):{' '}
-                  {!network.ready
-                    ? 'membaca…'
-                    : network.isConnected &&
-                        network.isInternetReachable !== false
-                      ? `online${network.type ? ` · ${network.type}` : ''}`
-                      : 'offline'}
-                </Text>
-
-                {(['online', 'offline', 'server-error'] as const).map((mode) => {
-                  const isActive = simulationMode === mode;
-                  const labels: Record<string, string> = {
-                    online: 'Online (Normal)',
-                    offline: 'Offline (Tidak ada koneksi)',
-                    'server-error': 'Server Error (500)',
-                  };
-                  return (
-                    <TouchableOpacity
-                      key={mode}
-                      style={[
-                        styles.optionRow,
-                        isActive && styles.optionRowActive,
-                      ]}
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        setSimulationMode(mode);
-                        setOpen(false);
-                        // Langsung jalankan ulang sinkronisasi agar kondisi
-                        // mode terbaru terlihat pada layar data.
-                        void refresh();
-                      }}
-                      accessibilityRole="button">
-                      <View style={styles.optionIconWrap}>
-                        <Text style={styles.optionIcon}>
-                          {mode === 'online' ? '✅' : mode === 'offline' ? '📡' : '⚠️'}
-                        </Text>
-                      </View>
-                      <View style={styles.optionTextWrap}>
-                        <Text style={styles.optionLabel}>{labels[mode]}</Text>
-                        <Text style={styles.optionDescription}>
-                          {mode === 'online'
-                            ? 'Semua operasi berjalan normal'
-                            : mode === 'offline'
-                            ? 'Mensimulasikan NETWORK_ERROR (status 0)'
-                            : 'Mensimulasikan SERVER_ERROR (500)'}
-                        </Text>
-                      </View>
-                      {isActive ? <Text style={styles.optionCheck}>✓</Text> : <Text style={styles.optionChevron}>›</Text>}
-                    </TouchableOpacity>
-                  );
-                })}
               </>
-            ) : (
-              <Text style={styles.demoOffText}>
-                {'Fitur demo "Ganti Peran" saat ini nonaktif (DEMO_MODE=false).'}
-              </Text>
-            )}
+            ) : null}
 
-            <View style={styles.divider} />
-
-            <TouchableOpacity
-              style={styles.switchRoleRow}
-              activeOpacity={0.7}
-              onPress={resetDemoRole}
-              accessibilityRole="button"
-              accessibilityLabel="Kembali ke peran akun">
-              <Text style={styles.switchRoleText}>
-                ⇄  Kembali ke peran akun (
-                {sessionRole ? ROLE_LABELS[sessionRole] : 'belum login'})
-              </Text>
-            </TouchableOpacity>
+            {isDemoPreviewing ? (
+              <TouchableOpacity
+                style={styles.switchRoleRow}
+                activeOpacity={0.7}
+                onPress={resetDemoRole}
+                accessibilityRole="button"
+                accessibilityLabel="Kembali ke peran akun">
+                <Text style={styles.switchRoleText}>
+                  ⇄ Kembali ke peran akun (
+                  {sessionRole ? ROLE_LABELS[sessionRole] : 'belum login'})
+                </Text>
+              </TouchableOpacity>
+            ) : null}
 
             <TouchableOpacity
               style={styles.logoutRow}
