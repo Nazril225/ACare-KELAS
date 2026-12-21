@@ -7,11 +7,14 @@ Aplikasi ini mendukung tiga peran: **Customer**, **Admin**, dan **Teknisi**.
 
 - **Customer**: masuk akun demo, melihat beranda, memesan layanan servis AC,
   mengisi alamat/jadwal/catatan, mengambil lokasi/peta, memotret unit AC
-  (kamera) yang ikut tersimpan ke pesanan, serta memantau Pesanan dan Riwayat.
+  (kamera) yang ikut tersimpan ke pesanan, serta memantau **Pesanan** (aktif)
+  dan **Riwayat** (selesai/dibatalkan).
 - **Admin**: melihat ringkasan operasional dan mengelola pesanan.
 - **Teknisi**: melihat pesanan yang ditugaskan dan memperbarui status pengerjaan.
-- **Pengaturan/Profil**: preferensi tampilan, keamanan (PIN/biometrik),
-  notifikasi, status koneksi, dan uji API terlindungi.
+- **Akun**: tab tunggal yang menggantikan Profil + Pengaturan. Berisi identitas
+  dan preferensi, keamanan (PIN/biometrik), notifikasi, status akun/koneksi,
+  uji API terlindungi, dan keluar. Rute lama `/settings` otomatis dialihkan ke
+  halaman Akun. Tab customer jadi empat: Home, Pesanan, Riwayat, Akun.
 
 ## Autentikasi Demo (Simulasi Lokal)
 
