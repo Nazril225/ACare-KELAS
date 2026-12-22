@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
+// AnimatedSplashOverlay dinonaktifkan sementara: dicurigai crash startup di build preview.
+// import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { DemoPreviewBanner } from '@/components/demo-preview-banner';
 import { ACareProvider, useACare } from '@/context/acare-context';
 
@@ -135,7 +136,7 @@ export default function RootLayout() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <ACareProvider>
         <View style={styles.root}>
-          <AnimatedSplashOverlay />
+          {/* <AnimatedSplashOverlay /> */}
           <DemoPreviewBanner />
           <RootNavigator />
         </View>
