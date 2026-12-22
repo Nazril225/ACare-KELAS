@@ -115,6 +115,16 @@ function useNotificationObserver() {
   }, []);
 }
 
+// Splash overlay animasi dinonaktifkan, jadi native splash harus ditutup
+// begitu RootLayout terpasang (sebelumnya ditutup oleh AnimatedSplashOverlay).
+function useHideNativeSplash() {
+  useEffect(() => {
+    void SplashScreen.hideAsync().catch(() => {
+      // Abaikan bila splash sudah tersembunyi atau tidak tersedia.
+    });
+  }, []);
+}
+
 // Task 03 (Week 12): pantau lifecycle app (foreground/background) + cleanup listener.
 function useAppLifecycle() {
   useEffect(() => {
@@ -129,6 +139,7 @@ function useAppLifecycle() {
 }
 
 export default function RootLayout() {
+  useHideNativeSplash();
   useNotificationObserver();
   useAppLifecycle();
   const colorScheme = useColorScheme();
